@@ -21,6 +21,23 @@ class TemperaturreiheTest(unittest.TestCase):
         self.assertEqual(tr.threshold_from_results([(3.0, False)]), (3.0, None))
         self.assertEqual(tr.threshold_from_results([(3.0, True)]), (None, 3.0))
 
+    def test_next_ladder_top_rounds_up_from_quarter(self):
+        self.assertEqual(tr.next_ladder_top(3.25), 5.5)
+        self.assertEqual(tr.next_ladder_top(2.75), 5.0)
+
+    def test_refine_attset_only_between_neighbours(self):
+        self.assertEqual(tr.refine_attset(2.5, 2.0), 2.25)
+        self.assertIsNone(tr.refine_attset(None, 2.0))
+        self.assertIsNone(tr.refine_attset(2.5, None))
+        self.assertIsNone(tr.refine_attset(3.0, 2.0))
+
+    def test_apply_refinement(self):
+        self.assertEqual(tr.apply_refinement(2.5, 2.0, 2.25, 2, 2), (2.5, 2.25))
+        self.assertEqual(tr.apply_refinement(2.5, 2.0, 2.25, 1, 2), (2.5, 2.25))
+        self.assertEqual(tr.apply_refinement(2.5, 2.0, 2.25, 0, 2), (2.25, 2.0))
+        self.assertEqual(tr.apply_refinement(2.5, 2.0, 2.25, 0, 0), (2.5, 2.0))
+        self.assertEqual(tr.apply_refinement(2.5, 2.0, None, 0, 0), (2.5, 2.0))
+
     def test_temperature_is_stable(self):
         self.assertFalse(tr.temperature_is_stable([30.0, 34.0]))
         self.assertFalse(tr.temperature_is_stable([33.0, 35.0, 36.0]))

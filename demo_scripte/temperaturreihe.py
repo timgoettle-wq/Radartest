@@ -6,6 +6,9 @@ Abstaenden (Standard 5 min) einen Zyklus:
     Referenz 15 m / 0 dBsm   -> Temperatur und Referenz-attSet
     statische Leiter 15 m    -> attSet 6 -> 0,5 in 0,5er-Schritten,
                                 Abbruch nach zwei Geistern in Folge
+    Zwischenstufe            -> attSet mittig zwischen letzter sauberer
+                                Stufe und erstem Geist (0,25), zweimal
+                                gemessen
     optional dynamische Probe (--dynamisch): Modus 0, weg 15 -> 100 m,
                                 attSet 4
 
@@ -32,6 +35,7 @@ Start aus dem Projektordner (RadEsT vorher mehrere Stunden aus):
 
 import argparse
 import csv
+import math
 import re
 import shutil
 import sys
@@ -63,6 +67,9 @@ LADDER_HEADROOM_ATTSET = 2.0
 STEP_DURATION_S = 15.0
 REFERENCE_DURATION_S = 10.0
 GHOSTS_TO_STOP = 2
+# Nach der 0,5er-Leiter wird die Stufe dazwischen (0,25) so oft gemessen.
+# 0 = keine Zwischenstufe.
+REFINE_REPEATS = 2
 
 DYNAMIC_PROBE = {"start_distance_m": 15, "end_distance_m": 100, "mode": 0}
 DYNAMIC_PROBE_ATTSET = 4.0
@@ -103,7 +110,9 @@ def next_ladder_top(last_ghost_attset):
     if last_ghost_attset is None:
         return LADDER_TOP_ATTSET
     top = last_ghost_attset + LADDER_HEADROOM_ATTSET
-    return min(LADDER_TOP_ATTSET, round(top * 2) / 2)
+    # Aufrunden aufs 0,5er-Raster (Schwelle kann durch die Zwischenstufe
+    # auf x,25 / x,75 liegen).
+    return min(LADDER_TOP_ATTSET, math.ceil(top * 2 - 1e-9) / 2)
 
 
 def temperature_is_stable(temperatures):
@@ -127,6 +136,25 @@ def threshold_from_results(results):
         default=None,
     )
     return last_clean, first_ghost
+
+
+def refine_attset(last_clean, first_ghost):
+    """Zwischenstufe, wenn sauber und Geist genau eine Leiterstufe auseinander."""
+    if last_clean is None or first_ghost is None:
+        return None
+    if abs(last_clean - first_ghost - LADDER_STEP_ATTSET) > 1e-9:
+        return None
+    return round((last_clean + first_ghost) / 2, 2)
+
+
+def apply_refinement(last_clean, first_ghost, mid, ghosts, valid):
+    """Wertet die Zwischenstufe aus. Ein Geist reicht (wie in der Leiter
+    zaehlt der erste Geist), uneindeutige Faelle stehen in der CSV."""
+    if mid is None or valid == 0:
+        return last_clean, first_ghost
+    if ghosts > 0:
+        return last_clean, mid
+    return mid, first_ghost
 
 
 # ======================================================
@@ -273,6 +301,34 @@ class Temperaturreihe:
                     gt.summarize_samples(samples), temperature)
         return temperature
 
+    def static_step(self, cycle, attset, label_suffix=""):
+        """Eine statische Stufe. Liefert Geist ja/nein, None wenn uebersprungen."""
+        rcs = gt.rcs_for_attset(attset, LADDER_DISTANCE_M, self.reference_attset)
+        label = (f"Z{cycle} statisch {LADDER_DISTANCE_M:g} m, attSet {attset:g}"
+                 f"{label_suffix}")
+        metadata = {"block": f"Z{cycle}", "label": label,
+                    "target_attset": attset, "role": "test"}
+        print(f"\n   {label}  (RCS {rcs:g} dBsm)")
+        samples, skip = self.run_with_retry(
+            "static", metadata, rcs, LADDER_DISTANCE_M, STEP_DURATION_S,
+        )
+        temperature = getattr(self.controller, "radest_temperature_c", None)
+        if skip:
+            print(f"   uebersprungen: {skip}")
+            self.record(cycle, label, rcs, None, None, temperature,
+                        f"uebersprungen: {skip}")
+            return None
+
+        summary = gt.summarize_samples(samples)
+        measured = gt.current_attset(self.controller, "static")
+        self.record(cycle, label, rcs, measured, summary, temperature)
+        ghost = summary["has_ghost"]
+        print(f"   attSet={measured}  T={temperature} °C  ->  "
+              f"{gt.result_text(summary)}")
+        if ghost:
+            self.reference(cycle, "Reset nach Geist")
+        return ghost
+
     def cycle(self, cycle, ladder_top, phase):
         print("\n" + "=" * 70)
         print(f"ZYKLUS {cycle}  ({phase}, {self.minutes():.1f} min seit Start)")
@@ -290,31 +346,10 @@ class Temperaturreihe:
 
         while index < len(steps):
             attset = steps[index]
-            rcs = gt.rcs_for_attset(attset, LADDER_DISTANCE_M, self.reference_attset)
-            label = f"Z{cycle} statisch {LADDER_DISTANCE_M:g} m, attSet {attset:g}"
-            metadata = {"block": f"Z{cycle}", "label": label,
-                        "target_attset": attset, "role": "test"}
-            print(f"\n   {label}  (RCS {rcs:g} dBsm)")
-            samples, skip = self.run_with_retry(
-                "static", metadata, rcs, LADDER_DISTANCE_M, STEP_DURATION_S,
-            )
-            temperature = getattr(self.controller, "radest_temperature_c", None)
-            if skip:
-                print(f"   uebersprungen: {skip}")
-                self.record(cycle, label, rcs, None, None, temperature,
-                            f"uebersprungen: {skip}")
+            ghost = self.static_step(cycle, attset)
+            if ghost is None:
                 index += 1
                 continue
-
-            summary = gt.summarize_samples(samples)
-            measured = gt.current_attset(self.controller, "static")
-            self.record(cycle, label, rcs, measured, summary, temperature)
-            ghost = summary["has_ghost"]
-            print(f"   attSet={measured}  T={temperature} °C  ->  "
-                  f"{gt.result_text(summary)}")
-
-            if ghost:
-                self.reference(cycle, "Reset nach Geist")
 
             # Schon die erste Stufe geistert: Leiter lag zu tief, neu von oben.
             if ghost and index == 0 and not restarted and ladder_top < LADDER_TOP_ATTSET:
@@ -334,6 +369,19 @@ class Temperaturreihe:
             index += 1
 
         last_clean, first_ghost = threshold_from_results(results)
+
+        mid = refine_attset(last_clean, first_ghost) if REFINE_REPEATS else None
+        refine_ghosts = refine_valid = 0
+        if mid is not None:
+            for repeat in range(1, REFINE_REPEATS + 1):
+                ghost = self.static_step(
+                    cycle, mid, f", Zwischenstufe {repeat}/{REFINE_REPEATS}")
+                if ghost is None:
+                    continue
+                refine_valid += 1
+                refine_ghosts += int(ghost)
+            last_clean, first_ghost = apply_refinement(
+                last_clean, first_ghost, mid, refine_ghosts, refine_valid)
 
         dynamic_onset = ""
         if self.dynamic_probe:
@@ -372,6 +420,10 @@ class Temperaturreihe:
             "referenz_attset": self.reference_attset,
             "sauber_bis_attset": "" if last_clean is None else last_clean,
             "geist_ab_attset": "" if first_ghost is None else first_ghost,
+            "zwischenstufe_attset": "" if mid is None else mid,
+            "zwischenstufe_geister": (
+                "" if mid is None else f"{refine_ghosts}/{refine_valid}"
+            ),
             "dynamisch_geist_ab_m": dynamic_onset,
         }
         self.cycle_rows.append(row)
@@ -465,6 +517,9 @@ def print_plan(args):
     print(f"  Leiter bricht nach {GHOSTS_TO_STOP} Geistern in Folge ab und "
           f"startet im naechsten Zyklus {LADDER_HEADROOM_ATTSET:g} attSet "
           "ueber der letzten Schwelle")
+    if REFINE_REPEATS:
+        print(f"  Danach Zwischenstufe (Mitte, {LADDER_STEP_ATTSET / 2:g} attSet) "
+              f"{REFINE_REPEATS}x, ein Geist zaehlt als Geist")
     if args.dynamisch:
         print(f"  Dynamische Probe: Modus 0, weg 15 -> 100 m, attSet "
               f"{DYNAMIC_PROBE_ATTSET:g}")
