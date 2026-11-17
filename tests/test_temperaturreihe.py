@@ -44,6 +44,26 @@ class TemperaturreiheTest(unittest.TestCase):
         self.assertTrue(tr.temperature_is_stable([30.0, 37.9, 38.0, 38.1]))
         self.assertFalse(tr.temperature_is_stable([37.9, None, 38.0]))
 
+    def test_prepare_cooldown_sets_airgap_and_runs_precheck(self):
+        class Controller:
+            radest_temperature_c = 25.0
+            def __init__(self):
+                self.calls = []
+            def _read_radest_temperature(self):
+                pass
+            def run_precheck(self, airgap_m):
+                self.calls.append(airgap_m)
+                return {"status": "completed", "airgap_m": airgap_m,
+                        "polarization": "8,77.00", "frequency_range": "x",
+                        "power": "y"}
+
+        controller = Controller()
+        reihe = tr.Temperaturreihe(controller, False)
+        result = tr.prepare_cooldown(controller, reihe, 0.5)
+        self.assertEqual(controller.calls, [0.5])
+        self.assertEqual(result["airgap_m"], 0.5)
+        self.assertEqual(reihe.temperature_rows[-1]["phase"], "precheck")
+
 
 if __name__ == "__main__":
     unittest.main()

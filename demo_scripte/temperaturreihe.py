@@ -16,6 +16,9 @@ Zwischen den Zyklen wird alle 30 s die Detektortemperatur protokolliert.
 Die Reihe endet, wenn sich die Temperatur ueber drei Zyklen um weniger als
 0,3 °C aendert (oder nach --max-minuten, Standard 240 min, 0 = unbegrenzt). Danach kann eine Gegenprobe
 folgen: RadEsT per SYSTEM:SLEEP abkuehlen lassen und wieder messen.
+Nach dem Sleep steht der Airgap des RadEsT auf 0, deshalb setzt das Skript
+vor der Gegenprobe den Airgap (Standard 0,50 m, --airgap) und macht einen
+Precheck.
 
 Geht die Zuendung aus, antwortet die Diagnose nicht mehr. Das Skript
 pausiert dann, bittet um Einschalten der Zuendung und wiederholt den
@@ -84,6 +87,7 @@ MAX_MINUTES = 240.0
 
 COOLDOWN_MINUTES = 30.0
 COOLDOWN_CYCLES = 2
+COOLDOWN_AIRGAP_M = 0.5
 
 MAX_RETRIES_PER_TEST = 3
 
@@ -503,6 +507,8 @@ def parse_args():
     parser.add_argument("--ohne-gegenprobe", action="store_true",
                         help="nach dem Aufwaermen nicht abkuehlen lassen")
     parser.add_argument("--abkuehl-minuten", type=float, default=COOLDOWN_MINUTES)
+    parser.add_argument("--airgap", type=float, default=COOLDOWN_AIRGAP_M,
+                        help="Airgap in m, der vor der Gegenprobe gesetzt wird")
     parser.add_argument("--plan", action="store_true",
                         help="nur den Ablauf anzeigen")
     return parser.parse_args()
@@ -531,8 +537,23 @@ def print_plan(args):
         print("  Keine Gegenprobe")
     else:
         print(f"  Gegenprobe: RadEsT {args.abkuehl_minuten:g} min im Sleep, "
-              f"dann {COOLDOWN_CYCLES} Zyklen")
+              f"dann Airgap {args.airgap:.2f} m setzen, Precheck, "
+              f"{COOLDOWN_CYCLES} Zyklen")
     print("  Zuendung aus? Das Skript pausiert und wartet auf Enter.")
+
+
+def prepare_cooldown(controller, reihe, airgap_m):
+    """Nach dem Sleep steht der Airgap auf 0: neu setzen und Precheck.
+
+    Das Ergebnis speichert der Controller im TestRun (precheck)."""
+    print(f"\nAirgap {airgap_m:.2f} m setzen und Precheck "
+          "(dauert einige Minuten)...")
+    result = controller.run_precheck(airgap_m)
+    print(f"   Airgap {result['airgap_m']} m, Polarisation "
+          f"{result['polarization']}, Frequenz {result['frequency_range']}, "
+          f"Leistung {result['power']}")
+    reihe.read_temperature("precheck")
+    return result
 
 
 def main(controller_factory=None):
@@ -593,6 +614,7 @@ def main(controller_factory=None):
                 print()
                 controller.radest.sleep(False)
                 time.sleep(10)
+                prepare_cooldown(controller, reihe, args.airgap)
                 reihe.run_phase(
                     "abgekuehlt", next_cycle + 1, COOLDOWN_CYCLES, False,
                     float("inf"),
