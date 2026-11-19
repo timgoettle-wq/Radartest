@@ -111,8 +111,8 @@ function parameterText(test) {
         if (parameters.rcs_dbsm !== null && parameters.rcs_dbsm !== undefined) {
             text += " · " + formatNumber(parameters.rcs_dbsm, 1, " dBsm");
             text += parameters.rcs_constant_state === 0
-                ? " · konstante RCS"
-                : " · variable RCS";
+                ? " · feste Dämpfung"
+                : " · nachgeführte Dämpfung";
         }
         return text + attSetText(parameters.rcs_radest_setting);
     }

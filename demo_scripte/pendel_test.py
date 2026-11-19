@@ -52,7 +52,7 @@ CYCLES = 5
 
 VELOCITY_KMH = 10.0
 
-# 0 = konstantes RCS (Daempfung wird nachgeregelt), 1 = feste Daempfung
+# 0 = feste Daempfung, 1 = nachgefuehrte Daempfung (SCENARIO:RCS:CONST)
 RCS_CONSTANT_STATE = 1
 RCS_DBSM = 10.0
 

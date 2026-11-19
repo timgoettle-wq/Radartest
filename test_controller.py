@@ -1071,7 +1071,7 @@ class TestController:
         if rcs_constant_state not in (0, 1):
 
             raise ValueError(
-                "RCS-Modus muss 0 (konstant) oder 1 (variabel) sein"
+                "RCS-Modus muss 0 (feste Dämpfung) oder 1 (nachgeführte Dämpfung) sein"
             )
 
         if pre_hold_s < 0 or post_hold_s < 0:

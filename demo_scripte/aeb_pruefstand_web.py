@@ -122,7 +122,7 @@ def validate_config(config):
         if config.pre_hold_s < 0 or config.post_hold_s < 0:
             raise ValueError("Haltezeiten duerfen nicht negativ sein.")
         if config.rcs_constant_state not in (0, 1):
-            raise ValueError("RCS-Verhalten muss 0 (konstant) oder 1 (variabel) sein.")
+            raise ValueError("Dämpfungsmodus muss 0 (fest) oder 1 (nachgeführt) sein.")
 
 
 def make_scenario(config):
@@ -813,7 +813,7 @@ PAGE = r'''<!doctype html>
       <div class="field dynamic"><label>Haltezeit vorher [s]</label><input class="scenario" id="preHold" type="number" min="0" step="0.1" value="2"></div>
       <div class="field dynamic"><label>Haltezeit nachher [s]</label><input class="scenario" id="postHold" type="number" min="0" step="0.1" value="3"></div>
       <div class="field dynamic"><label>Ablauf</label><label class="switch" title="Start → Ende → Start mit derselben Geschwindigkeit, an der Enddistanz ohne Haltezeit."><input class="scenario" id="roundTrip" type="checkbox">Hin und zurück</label></div>
-      <div class="field dynamic span2"><label>RCS-Verhalten im Szenario</label><select class="scenario" id="rcsMode"><option value="0" selected>Konstante RCS</option><option value="1">Variable RCS / konstante Ausgangsleistung</option></select></div>
+      <div class="field dynamic span2"><label>Dämpfung im Szenario</label><select class="scenario" id="rcsMode"><option value="0" selected>Modus 0 – feste Dämpfung</option><option value="1">Modus 1 – nachgeführte Dämpfung</option></select></div>
       <div class="field constant hidden"><label>Zielabstand [m]</label><input class="scenario" id="distance" type="number" min="0.1" step="0.1" value="20"></div>
       <div class="field constant hidden"><label>Messdauer [s]</label><input id="duration" type="number" min="0.1" step="0.1" value="15"></div>
       <div class="field"><label>RCS-Bereich</label><div id="rcsRange" style="font-weight:600;padding-top:2px">–</div></div>

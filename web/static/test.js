@@ -612,7 +612,7 @@ function dynamicConfiguration() {
     if ($("dynamicRcsPanel").hidden) throw new Error("Bitte zuerst die RCS-Grenzen ermitteln.");
     const rcs = Number($("dynamicRcsInput").value);
     if (!Number.isFinite(rcs)) throw new Error("Bitte eine gültige RCS eingeben.");
-    const rcsMode = rcsConstantState === 0 ? "konstante RCS" : "variable RCS";
+    const rcsMode = rcsConstantState === 0 ? "feste Dämpfung" : "nachgeführte Dämpfung";
     return {
         type: "dynamic",
         title: "Dynamische Messung",
@@ -1081,7 +1081,7 @@ function restoredConfiguration(data) {
         const velocity = Number(data.scenario_velocity_kmh);
         const rcs = Number(data.rcs_dbsm);
         const rcsConstantState = Number(data.rcs_constant_state);
-        const rcsMode = rcsConstantState === 0 ? "konstante RCS" : "variable RCS";
+        const rcsMode = rcsConstantState === 0 ? "feste Dämpfung" : "nachgeführte Dämpfung";
         return {
             type: "dynamic", title: "Dynamische Messung",
             description: fixed(start, 1) + " m → " + fixed(end, 1) + " m | " + fixed(velocity, 1) + " km/h | " + fixed(rcs, 1) + " dBsm, " + rcsMode,

@@ -74,8 +74,8 @@ RADAR_INTERVAL_S = 0.05
 
 # Wie im gefuehrten Pruefablauf (TestController.prepare_dynamic_measurement).
 RCS_CONSTANT_STATES_TEXT = {
-    "0": "Konstante RCS",
-    "1": "Variable RCS / konstante Ausgangsleistung",
+    "0": "Modus 0 – feste Dämpfung",
+    "1": "Modus 1 – nachgeführte Dämpfung",
 }
 
 # RCS-Arbeitspunkt des RadEsT, in jeder Zeile der Mess-CSV wiederholt.
@@ -172,7 +172,7 @@ def ask_scenario():
         "pre_hold_s": ask_float("Haltezeit vor Bewegung in s", 2.0, 0.0),
         "post_hold_s": ask_float("Haltezeit am Ende in s", 3.0, 0.0),
         "rcs_constant_state": int(
-            ask_choice("RCS-Verhalten im Szenario", RCS_CONSTANT_STATES_TEXT, "0")
+            ask_choice("Dämpfung im Szenario", RCS_CONSTANT_STATES_TEXT, "0")
         ),
         # Hin und zurueck: Start -> Ende -> Start mit derselben Geschwindigkeit,
         # an der Enddistanz ohne Haltezeit. Die Haltezeit am Ende gilt am Schluss.
