@@ -226,6 +226,20 @@ class AblaufTest(unittest.TestCase):
         self.assertEqual(z["ergebnis"], "ungueltig")
         self.assertIsNone(z["kontrolle"])
 
+    def test_dynamisch_nicht_einstellbar_ungueltig(self):
+        c = FakeController(self.tmp.name)
+        vorbereiten = c.prepare_dynamic_measurement
+
+        def ohne_bereich(*args, **kwargs):
+            vorbereiten(*args, **kwargs)
+            c.dynamic_rcs_limits = {"eirp_dbm": 28.0, "rcs_min_dbsm": 80.0, "rcs_max_dbsm": 90.0}
+
+        c.prepare_dynamic_measurement = ohne_bereich
+        z = self.laufen(c, PRUEFUNG, MACH_E)
+        self.assertEqual(z["ergebnis"], "ungueltig")
+        self.assertEqual(z["befunde"][-1]["schritt"], "dynamisch")
+        self.assertEqual(c.fahrten, [])
+
     def test_referenzmessung(self):
         c = FakeController(self.tmp.name)
         z = self.laufen(c, REFERENZ, {"no_target_value_m": 200.0})

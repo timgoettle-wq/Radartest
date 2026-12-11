@@ -640,6 +640,9 @@ class Pruefablauf:
         d = regeln.PRUEFDISTANZ_M
         if d_end is None:
             text = "nicht prüfbar (Dämpfungsbereich des RadEsT reicht nicht)"
+            if pruefung:
+                # ohne dynamische Fahrt ist die Prüfung unvollständig
+                self._ungueltig("dynamisch", text)
             self._befund("hinweis", "dynamisch", text)
             self._schritt("dynamisch", "hinweis", text)
             return
@@ -658,6 +661,9 @@ class Pruefablauf:
                                     richtung=richtung, versuch=versuch)
                 if fahrt is None:
                     text = f"{RICHTUNG_TEXT[richtung]}: σ_P außerhalb des Szenariobereichs"
+                    if pruefung:
+                        # Grenzen verschoben (EIRP-Drift): Fahrt fehlt, Prüfung unvollständig
+                        self._ungueltig("dynamisch", text)
                     self._befund("hinweis", "dynamisch", text)
                     texte.append(text)
                     break
