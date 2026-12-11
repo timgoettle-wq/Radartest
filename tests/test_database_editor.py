@@ -30,7 +30,7 @@ class DatabaseEditorTests(unittest.TestCase):
 
     def test_crud_backup_and_lock(self):
         data = self.client.get("/api/database").json()
-        self.assertEqual(len(data["tables"]), 8)
+        self.assertEqual(len(data["tables"]), 9)
         payload = dict(manufacturer="Test", model="Test", variant="E 220 d", generation=None,
                        year_from=2020, year_to=None, description=None)
         created = self.client.post("/api/database/vehicles", json=payload)

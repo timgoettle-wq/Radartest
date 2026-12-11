@@ -9,6 +9,7 @@
     <script src="/static/system_time.js" defer></script>
     <script src="/static/chart_tooltip.js" defer></script>
     <script src="/static/test.js" defer></script>
+    <script src="/static/pruefablauf.js" defer></script>
 </head>
 <body class="test-app">
     <header class="app-header">
@@ -56,6 +57,13 @@
             <div class="selection-panel">
                 <label for="vehicle">Fahrzeug</label>
                 <select id="vehicle">__VEHICLE_OPTIONS__</select>
+                <fieldset class="flow-selector" id="flowSelector">
+                    <legend>Ablauf</legend>
+                    <label><input type="radio" name="flow" value="frei" checked><span><strong>Freie Messung</strong><small>Bisheriger Ablauf, Messungen von Hand einstellen</small></span></label>
+                    <label><input type="radio" name="flow" value="referenz"><span><strong>Referenzmessung</strong><small>Empfohlener Ablauf ohne Bewertung, Werte als Referenz speichern</small></span></label>
+                    <label><input type="radio" name="flow" value="pruefung"><span><strong>Prüfung</strong><small>Empfohlener Ablauf mit Bewertung</small></span></label>
+                </fieldset>
+                <div id="datasheetInfo" class="datasheet-info" hidden></div>
                 <div class="step-actions">
                     <button id="connectButton" class="primary large-action step-start" type="button">Prüfung starten</button>
                     <button id="toQuickCheckButton" class="primary large-action step-next" type="button" disabled>Weiter zum Quick Check</button>
@@ -166,6 +174,40 @@
                 </article>
             </div>
             <div class="screen-actions"><button class="secondary" data-go-step="3" type="button">Zurück</button><span></span></div>
+        </section>
+
+        <section id="screenAblauf" class="workflow-screen" hidden>
+            <div class="screen-heading">
+                <div><p class="eyebrow">Schritt 4</p><h1 id="ablaufTitle">Prüfung</h1><p id="ablaufAktuell">Leiter, Prüfpegel, statische und dynamische Zielsimulation laufen automatisch.</p></div>
+                <span id="ablaufBadge" class="status-pill">bereit</span>
+            </div>
+            <div class="step-actions">
+                <button id="ablaufStartButton" class="primary large-action" type="button">Ablauf starten</button>
+                <button id="ablaufAbbrechenButton" class="danger" type="button" hidden>Abbrechen</button>
+                <button id="ablaufZumErgebnisButton" class="primary large-action" type="button" hidden>Zum Ergebnis</button>
+                <button class="secondary step-back" data-go-step="3" type="button" id="ablaufZurueckButton">Zurück</button>
+            </div>
+            <div id="ablaufWarten" class="ablauf-warten" hidden></div>
+            <div class="ablauf-layout">
+                <ol id="ablaufSchritte" class="ablauf-schritte"></ol>
+                <div class="ablauf-rechts">
+                    <article class="chart-card">
+                        <div class="section-title"><h2 id="ablaufLiveTitel">Live-Verlauf</h2><span>Soll / Fahrzeug</span></div>
+                        <canvas id="ablaufChart" width="700" height="260" aria-label="Live-Verlauf der aktuellen Stufe"></canvas>
+                    </article>
+                    <div id="ablaufKennwerte" class="metric-grid compact"></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="screenAblaufErgebnis" class="workflow-screen" hidden>
+            <div class="screen-heading"><div><p class="eyebrow">Schritt 5</p><h1 id="ablaufErgebnisTitel">Ergebnis</h1><p id="ablaufErgebnisText">–</p></div><span id="ablaufErgebnisPill" class="status-pill">–</span></div>
+            <div id="ablaufProtokoll" class="result-panel"></div>
+            <div class="screen-actions result-actions">
+                <button id="referenzUebernehmenButton" class="primary" type="button" hidden>Als Referenz übernehmen</button>
+                <span></span>
+                <button id="ablaufFinishRunButton" class="finish-button" type="button">TestRun abschließen</button>
+            </div>
         </section>
 
         <section id="screenMeasurement" class="workflow-screen measurement-screen" hidden>

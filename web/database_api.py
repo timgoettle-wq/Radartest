@@ -16,7 +16,10 @@ TABLES = {
     "dtc_config": ("DTC-Konfiguration", {"ecu_id": "ecus"}),
     "identification_parameters": ("HW-/SW-Kennungen", {"ecu_id": "ecus"}),
     "accepted_identification_values": ("Referenzwerte", {"identification_parameter_id": "identification_parameters"}),
+    "reference_datasheets": ("Referenzdatenblatt", {"vehicle_id": "vehicles"}),
 }
+DIRECTIONS = {"weg", "weg_hin"}
+POLARIZATIONS = {"H", "V", "P45", "M45"}
 TYPES = {"uint8": 1, "int8": 1, "uint16_be": 2, "uint16_le": 2,
          "int16_be": 2, "int16_le": 2, "float32_be": 4, "float32_le": 4,
          "ascii": None, "hex": None, "version_triplet": 3}
@@ -101,14 +104,35 @@ def validate(connection, table, payload):
             result["tsn"] = result["tsn"].upper()
             if not re.fullmatch(r"[A-Z0-9]{3}", result["tsn"]):
                 raise ValueError("TSN: genau 3 Zeichen, die ersten drei aus Feld 2.2 im Fahrzeugschein")
+    if table == "reference_datasheets":
+        validate_reference_datasheet(result)
     if table == "signal_fields" and result["name"] not in SIGNAL_NAMES:
         raise ValueError("Unbekannter standardisierter Signalname")
     return result
 
 
+def validate_reference_datasheet(result):
+    if result.get("directions") is not None and result["directions"] not in DIRECTIONS:
+        raise ValueError("Richtungen: nur entfernend (weg) oder entfernend und annähernd (weg_hin)")
+    if result.get("polarization") is not None:
+        result["polarization"] = result["polarization"].upper()
+        if result["polarization"] not in POLARIZATIONS:
+            raise ValueError("Polarisation: H, V, P45 oder M45")
+    for low, high, label in (("static_min_m", "static_max_m", "Statischer Sollbereich"),
+                             ("band_min_ghz", "band_max_ghz", "Frequenzband")):
+        if result.get(low) is not None and result.get(high) is not None and result[low] > result[high]:
+            raise ValueError(f"{label}: Untergrenze größer als Obergrenze")
+    for name in ("static_min_m", "static_max_m", "d_max_m"):
+        if result.get(name) is not None and result[name] <= 0:
+            raise ValueError(f"{name}: muss größer als 0 sein")
+    for name in ("a_min", "a_max", "a_p"):
+        if result.get(name) is not None and not 0 <= result[name] <= 16:
+            raise ValueError(f"{name}: attSet zwischen 0 und 16")
+
+
 # Kindtabellen, die beim Löschen des Elterneintrags mitgelöscht werden
 # (ON DELETE CASCADE) und daher das Löschen nicht blockieren.
-CASCADE_CHILDREN = {"vehicle_key_numbers"}
+CASCADE_CHILDREN = {"vehicle_key_numbers", "reference_datasheets"}
 
 
 def validate_key_numbers(connection, pairs):
