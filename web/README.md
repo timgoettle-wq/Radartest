@@ -8,6 +8,35 @@
   HW-/SW-Kennungen, Referenzwerten und Diagnoseparametern.
 - `/docs`: Swagger UI.
 
+## Abläufe
+
+Beim Verbinden wird einer von drei Abläufen gewählt:
+
+- **Freie Messung**: der bisherige Ablauf, unverändert (statische und
+  dynamische Messungen von Hand einstellen, Precheck überspringbar).
+- **Referenzmessung**: empfohlener Prüfablauf ohne Bewertung. Am Ende
+  „Als Referenz übernehmen“ schreibt a_min, a_max, a_P, RadEsT-Temperatur,
+  EIRP und Polarisation ins Referenzdatenblatt (genau die gemessenen Werte).
+- **Prüfung**: empfohlener Prüfablauf mit Bewertung (ungültig, nicht
+  bestanden, bestanden).
+
+Nach Quick Check und Precheck läuft der Ablauf automatisch auf dem Pi
+(`pruefablauf/ablauf.py`): Temperatur ≥ 30 °C, Vergleich Precheck mit
+Referenz (nur Prüfung, bei Abweichung einmal wiederholen), Eigenerkennung bei
+10 m mit attSet 4, Leiter bei 10 m (attSet 14 … 0, nach dem ersten Geist eine
+halbe Stufe darüber), Prüfpegel a_P = a_min + 1, statisch 10/25/50/100 m,
+dynamisch Modus 1 mit 20 km/h ab 10 m (erst entfernend, dann annähernd),
+Kontrolle bei a_P und 10 m. Bei der Prüfung entscheidet der Prüfer jede
+dynamische Fahrt per Sichtprüfung im Diagramm (verfolgt / nicht verfolgt /
+Geist). Alle festen Werte stehen in `pruefablauf/regeln.py`, die Rechenregeln
+in `pruefablauf/auswertung.py`. Das Protokoll steht in `run.json` unter
+`pruefablauf` und im Ergebnisarchiv.
+
+Das Referenzdatenblatt (Tabelle `reference_datasheets`, eine Zeile je
+Fahrzeug) wird in der Datenpflege beim Fahrzeug gepflegt. Die Referenzmessung
+braucht nur den Ersatzwert „kein Ziel“, die Prüfung alle Festlegungen und die
+Referenz-EIRP.
+
 Alle Ressourcen werden lokal geladen; keine CDN- oder Internetabhängigkeit.
 `GET /api/status` liefert den aktuellen Controller-/TestRun-Zustand, damit die
 Prüfoberfläche nach einem Browser-Neuladen wieder an der passenden Stelle
