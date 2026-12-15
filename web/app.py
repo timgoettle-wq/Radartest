@@ -20,6 +20,7 @@ from test_controller import TestController
 from radest.settings import load_airgap_m
 from web.results_api import router as results_router
 from web.system_time import make_system_time_router
+from web.system_power import make_system_power_router
 from web import pruefablauf_api
 from web.database_api import backup as database_backup
 
@@ -48,6 +49,32 @@ app.include_router(pruefablauf_api.make_pruefablauf_router(
 app.include_router(make_system_time_router(
     controller_lock,
     lambda: controller is not None and controller.is_measurement_running()
+))
+
+
+def _shutdown_busy():
+    if controller is None:
+        return None
+    if pruefablauf_api.laeuft(controller):
+        return "Es läuft noch ein Prüfablauf. Bitte erst abbrechen oder abwarten."
+    if controller.is_measurement_running():
+        return "Es läuft noch eine Messung. Bitte erst stoppen."
+    return None
+
+
+def _disconnect_for_shutdown():
+    global controller, selected_vehicle_id
+    if controller is not None:
+        try:
+            pruefablauf_api.beenden()
+            controller.disconnect()
+        finally:
+            controller = None
+            selected_vehicle_id = None
+
+
+app.include_router(make_system_power_router(
+    controller_lock, _shutdown_busy, _disconnect_for_shutdown
 ))
 
 
