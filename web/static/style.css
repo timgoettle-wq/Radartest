@@ -1265,3 +1265,7 @@ button.primary,.database-page button.secondary,.database-page button.danger,.res
 .compact-table th, .compact-table td {padding:6px 9px;font-size:13px;}
 input[readonly] {background:#eef3f0;color:#45584d;cursor:default;}
 .ausrichtung-live {margin-top:8px;font-size:17px;font-weight:700;}
+.app-header .utility-nav .shutdown-button {background:transparent;color:#e4f0eb;border:1px solid rgba(255,255,255,.6);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;cursor:pointer;}
+.app-header .utility-nav .shutdown-button:hover {background:rgba(255,255,255,.12);color:white;}
+.shutdown-screen {max-width:640px;margin:80px auto;padding:0 24px;font-family:inherit;}
+.shutdown-screen h1 {color:var(--green-primary, #008143);}
