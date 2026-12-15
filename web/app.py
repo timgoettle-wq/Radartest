@@ -20,6 +20,8 @@ from test_controller import TestController
 from radest.settings import load_airgap_m
 from web.results_api import router as results_router
 from web.system_time import make_system_time_router
+from web import pruefablauf_api
+from web.database_api import backup as database_backup
 
 
 app = FastAPI(
@@ -40,6 +42,9 @@ app.include_router(make_database_router(
     controller_lock, lambda: controller is not None
 ))
 app.include_router(results_router)
+app.include_router(pruefablauf_api.make_pruefablauf_router(
+    controller_lock, lambda: controller, database_backup
+))
 app.include_router(make_system_time_router(
     controller_lock,
     lambda: controller is not None and controller.is_measurement_running()
@@ -63,6 +68,28 @@ def serialized_controller_access(function):
 
         with controller_lock:
             return function(*args, **kwargs)
+
+    return wrapper
+
+
+def blocked_during_pruefablauf(function):
+
+    # Während Referenzmessung oder Prüfung automatisch laufen, darf die
+    # freie Messung den Controller nicht gleichzeitig benutzen.
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        if (
+            controller is not None
+            and pruefablauf_api.laeuft(controller)
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Der Prüfablauf läuft. Zuerst abbrechen oder abwarten."
+            )
+
+        return function(*args, **kwargs)
 
     return wrapper
 
@@ -193,7 +220,9 @@ def get_system_status():
         # Arbeitspunkt des RadEsT (u. a. attSet) für die Anzeige nach
         # einem Neuladen der Seite
         "static_rcs_setting": controller.static_rcs_setting,
-        "dynamic_rcs_setting": controller.dynamic_rcs_setting
+        "dynamic_rcs_setting": controller.dynamic_rcs_setting,
+        # Referenzmessung / Prüfung (None bei freier Messung)
+        "pruefablauf": pruefablauf_api.status(controller)
     }
 
 
@@ -217,6 +246,8 @@ def connect_vehicle(
     try:
 
         if controller is not None:
+
+            pruefablauf_api.beenden()
 
             controller.disconnect()
 
@@ -289,6 +320,7 @@ def connect_vehicle(
 
 @app.post("/api/quick-check")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def run_quick_check():
 
     if controller is None:
@@ -320,6 +352,7 @@ def run_quick_check():
 
 @app.post("/api/precheck")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def run_precheck():
 
     if controller is None:
@@ -370,6 +403,7 @@ def get_precheck_settings():
 
 @app.post("/api/precheck/start")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def start_precheck(airgap_m: Optional[float] = None):
 
     if controller is None:
@@ -394,24 +428,28 @@ def start_precheck(airgap_m: Optional[float] = None):
 
 @app.post("/api/precheck/polarization")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def measure_precheck_polarization():
     return _run_precheck_phase("measure_precheck_polarization")
 
 
 @app.post("/api/precheck/frequency")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def measure_precheck_frequency():
     return _run_precheck_phase("measure_precheck_frequency")
 
 
 @app.post("/api/precheck/power")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def measure_precheck_power():
     return _run_precheck_phase("measure_precheck_power")
 
 
 @app.post("/api/precheck/skip")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def skip_precheck():
 
     if controller is None:
@@ -436,6 +474,7 @@ def skip_precheck():
 
 @app.post("/api/static/rcs-limits")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def prepare_static_measurement(
     distance_m: float
 ):
@@ -463,6 +502,7 @@ def prepare_static_measurement(
 
 @app.post("/api/static/start")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def start_static_measurement(
     distance_m: float,
     rcs_dbsm: float
@@ -526,6 +566,7 @@ def start_static_measurement(
 
 @app.post("/api/dynamic/rcs-limits")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def prepare_dynamic_measurement(
     start_distance_m: float,
     end_distance_m: float,
@@ -559,6 +600,7 @@ def prepare_dynamic_measurement(
 
 @app.post("/api/dynamic/start")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def start_dynamic_measurement(
     start_distance_m: float,
     end_distance_m: float,
@@ -785,6 +827,7 @@ async def static_measurement_websocket(
 
 @app.post("/api/measurement/stop")
 @serialized_controller_access
+@blocked_during_pruefablauf
 def stop_measurement():
 
     if controller is None:
@@ -818,6 +861,8 @@ def disconnect_vehicle():
     if controller is not None:
 
         try:
+
+            pruefablauf_api.beenden()
 
             controller.disconnect()
 

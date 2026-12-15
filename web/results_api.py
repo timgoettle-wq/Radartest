@@ -129,6 +129,9 @@ def _run_summary(data):
             else "completed" if precheck else "pending"
         ),
         "git_commit": (data.get("software") or {}).get("git_commit"),
+        "ablauf": (data.get("pruefablauf") or {}).get("art"),
+        "ablauf_ergebnis": (data.get("pruefablauf") or {}).get("ergebnis"),
+        "ablauf_zustand": (data.get("pruefablauf") or {}).get("zustand"),
     }
 
 

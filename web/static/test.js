@@ -111,16 +111,19 @@ function updateStepper() {
         item.classList.toggle("active", step === uiState.currentStep);
         item.classList.toggle("complete", Boolean(completed[step]));
         item.classList.toggle("locked", step > available);
-        button.disabled = step > available || Boolean(uiState.currentMeasurement);
+        button.disabled = step > available || Boolean(uiState.currentMeasurement)
+            || Boolean(window.Pruefablauf?.laeuft());
         item.querySelector("span").textContent = completed[step] && step !== uiState.currentStep ? "✓" : step;
     });
 }
 
 function showStep(step) {
     if (step > maxAvailableStep() || uiState.currentMeasurement) return;
+    // Referenzmessung/Prüfung: während des Ablaufs nur Schritt 4
+    if (window.Pruefablauf?.laeuft() && step !== 4) return;
     uiState.currentStep = step;
     document.querySelectorAll(".workflow-screen").forEach(screen => screen.hidden = true);
-    $(screens[step]).hidden = false;
+    $(window.Pruefablauf?.screenFor(step) || screens[step]).hidden = false;
     updateStepper();
     clearError();
 }
@@ -163,6 +166,7 @@ async function connectSystem() {
             ? "Messsignale verfügbar: " + uiState.signals.join(", ")
             : "Kein standardisiertes distance-Signal verfügbar";
         $("toQuickCheckButton").disabled = false;
+        window.Pruefablauf?.nachVerbinden();
         updateHeader();
         updateStepper();
     } catch (error) {
@@ -975,7 +979,8 @@ function finishMeasurement(status, errorMessage = "") {
 
 async function disconnectSystem(finishedByUser = false) {
     clearError();
-    if (uiState.currentMeasurement && !confirm("Die laufende Messung und den TestRun wirklich beenden?")) return;
+    if ((uiState.currentMeasurement || window.Pruefablauf?.laeuft())
+        && !confirm("Die laufende Messung und den TestRun wirklich beenden?")) return;
     stopLiveMeasurement(true);
     try {
         const oldRun = uiState.runId;
@@ -1006,6 +1011,7 @@ function resetWorkflow() {
     $("toPrecheckButton").disabled = true;
     $("toTestsButton").disabled = true;
     setBusy($("connectButton"), false, "", "Prüfung starten");
+    window.Pruefablauf?.reset();
     updateHeader();
     showStep(1);
 }
@@ -1051,7 +1057,10 @@ async function restoreStatus() {
         $("toQuickCheckButton").disabled = false;
         $("toPrecheckButton").disabled = !uiState.quickCheckComplete;
         updateHeader();
-        if (status.measurement_running && status.latest_measurement) {
+        window.Pruefablauf?.nachVerbinden(true);
+        if (status.pruefablauf && window.Pruefablauf) {
+            window.Pruefablauf.wiederherstellen(status.pruefablauf);
+        } else if (status.measurement_running && status.latest_measurement) {
             const latest = status.latest_measurement;
             uiState.currentMeasurement = restoredConfiguration(latest);
             uiState.lastConfiguration = uiState.currentMeasurement;

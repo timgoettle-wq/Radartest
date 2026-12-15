@@ -109,12 +109,66 @@ def _ensure_vehicle_columns(connection):
     connection.commit()
 
 
+# Referenzdatenblatt je Fahrzeugtyp (Masterarbeit Kap. 6.2). Oben die
+# Festlegungen, die von Hand gepflegt werden, unten die Referenzwerte aus der
+# Referenzmessung (können auch von Hand eingetragen werden).
+REFERENCE_DATASHEET_COLUMNS = (
+    "static_min_m", "static_max_m", "directions", "d_max_m",
+    "no_target_value_m", "polarization", "band_min_ghz", "band_max_ghz",
+    "a_min", "a_max", "a_p", "radest_temperature_c", "eirp_ref_dbm", "source",
+)
+
+# Werte, die "Als Referenz übernehmen" aus einer Referenzmessung schreibt
+REFERENCE_MEASURED_COLUMNS = (
+    "polarization", "a_min", "a_max", "a_p", "radest_temperature_c",
+    "eirp_ref_dbm", "source",
+)
+
+# Ohne diese Werte kann keine Prüfung mit Bewertung laufen
+REFERENCE_REQUIRED_COLUMNS = (
+    "static_min_m", "static_max_m", "directions", "d_max_m",
+    "no_target_value_m", "polarization", "band_min_ghz", "band_max_ghz",
+    "eirp_ref_dbm",
+)
+
+
+def _ensure_reference_datasheet_schema(connection):
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS reference_datasheets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            vehicle_id INTEGER NOT NULL UNIQUE,
+
+            static_min_m REAL,
+            static_max_m REAL,
+            directions TEXT,
+            d_max_m REAL,
+            no_target_value_m REAL,
+            polarization TEXT,
+            band_min_ghz REAL DEFAULT 76,
+            band_max_ghz REAL DEFAULT 81,
+
+            a_min REAL,
+            a_max REAL,
+            a_p REAL,
+            radest_temperature_c REAL,
+            eirp_ref_dbm REAL,
+            source TEXT,
+
+            FOREIGN KEY(vehicle_id)
+                REFERENCES vehicles(id)
+                ON DELETE CASCADE
+        )
+    """)
+    connection.commit()
+
+
 def get_connection():
     connection = sqlite3.connect(DB_PATH)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     _ensure_identification_schema(connection)
     _ensure_vehicle_columns(connection)
+    _ensure_reference_datasheet_schema(connection)
 
     return connection
 
@@ -369,3 +423,58 @@ def get_identification_parameters(vehicle_id):
     connection.close()
 
     return result
+
+
+def get_reference_datasheet(vehicle_id):
+    """Referenzdatenblatt des Fahrzeugs oder None."""
+    connection = get_connection()
+    try:
+        row = connection.execute(
+            "SELECT * FROM reference_datasheets WHERE vehicle_id = ?",
+            (vehicle_id,)
+        ).fetchone()
+        return None if row is None else dict(row)
+    finally:
+        connection.close()
+
+
+def missing_reference_values(datasheet):
+    """Namen der Pflichtwerte, die im Datenblatt fehlen."""
+    if datasheet is None:
+        return list(REFERENCE_REQUIRED_COLUMNS)
+    return [
+        name for name in REFERENCE_REQUIRED_COLUMNS
+        if datasheet.get(name) in (None, "")
+    ]
+
+
+def save_reference_values(vehicle_id, values, before_write=None):
+    """Schreibt gemessene Referenzwerte ins Datenblatt (legt es bei Bedarf an).
+    Festlegungen bleiben unverändert. before_write(connection) wird vor dem
+    Schreiben aufgerufen (Sicherung)."""
+    unknown = set(values) - set(REFERENCE_MEASURED_COLUMNS)
+    if unknown:
+        raise ValueError("Unbekannte Referenzwerte: " + ", ".join(sorted(unknown)))
+    connection = get_connection()
+    try:
+        if before_write is not None:
+            before_write(connection)
+        with connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO reference_datasheets (vehicle_id) VALUES (?)",
+                (vehicle_id,)
+            )
+            names = list(values)
+            connection.execute(
+                "UPDATE reference_datasheets SET "
+                + ", ".join(f"{name} = ?" for name in names)
+                + " WHERE vehicle_id = ?",
+                [*(values[name] for name in names), vehicle_id]
+            )
+        row = connection.execute(
+            "SELECT * FROM reference_datasheets WHERE vehicle_id = ?",
+            (vehicle_id,)
+        ).fetchone()
+        return dict(row)
+    finally:
+        connection.close()

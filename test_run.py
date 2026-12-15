@@ -171,6 +171,23 @@ class TestRun:
 
 
     # ==================================================
+    # EMPFOHLENER PRÜFABLAUF (Referenzmessung / Prüfung)
+    # ==================================================
+
+    def set_pruefablauf(
+        self,
+        protokoll
+    ):
+
+        with self._lock:
+            self.data[
+                "pruefablauf"
+            ] = protokoll
+
+            self._save()
+
+
+    # ==================================================
     # STATISCHEN TEST REGISTRIEREN
     # ==================================================
 

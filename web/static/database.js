@@ -39,13 +39,24 @@ const FIELD_INFO = {
   byte_length:{label:"Byte-Länge"}, data_type:{label:"Datentyp"}, required:{label:"Pflichtwert", boolean:true},
   enabled:{label:"Aktiv", boolean:true}, value:{label:"Zulässiger Referenzwert"}, note:{label:"Notiz / Quelle", textarea:true},
   subfunction:{label:"Subfunktion"}, status_mask:{label:"Statusmaske"}, factor:{label:"Skalierung / Faktor"},
-  value_offset:{label:"Wert-Offset"}, unit:{label:"Einheit"}
+  value_offset:{label:"Wert-Offset"}, unit:{label:"Einheit"},
+  static_min_m:{label:"Statischer Sollbereich von [m]"}, static_max_m:{label:"Statischer Sollbereich bis [m]"},
+  directions:{label:"Dynamisch prüfbare Richtungen", choices:[["weg","nur entfernend"],["weg_hin","entfernend und annähernd"]]},
+  d_max_m:{label:"d_max [m]"}, no_target_value_m:{label:"Ersatzwert „kein Ziel“ [m]"},
+  polarization:{label:"Polarisation", choices:[["V","vertikal (V)"],["H","horizontal (H)"],["P45","+45° (P45)"],["M45","−45° (M45)"]]},
+  band_min_ghz:{label:"Frequenzband von [GHz]"}, band_max_ghz:{label:"Frequenzband bis [GHz]"},
+  a_min:{label:"a_min bei 10 m (attSet)"}, a_max:{label:"a_max bei 10 m (attSet)"}, a_p:{label:"a_P (attSet)"},
+  radest_temperature_c:{label:"RadEsT-Temperatur [°C]"}, eirp_ref_dbm:{label:"EIRP Referenz [dBm]"},
+  source:{label:"Quelle der Referenzwerte", textarea:true}
 };
 
 // Reihenfolge der Eingabefelder, unabhängig von der Spaltenreihenfolge in der DB.
 const COLUMN_ORDER = {
   vehicles:["manufacturer", "model", "variant", "generation", "year_from", "year_to", "description"],
-  vehicle_key_numbers:["hsn", "tsn"]
+  vehicle_key_numbers:["hsn", "tsn"],
+  reference_datasheets:["static_min_m", "static_max_m", "directions", "d_max_m", "no_target_value_m",
+    "polarization", "band_min_ghz", "band_max_ghz", "a_min", "a_max", "a_p", "radest_temperature_c",
+    "eirp_ref_dbm", "source"]
 };
 
 function orderedColumns(tableName, columns) {
@@ -90,7 +101,7 @@ function keyNumberEditor(vehicle) {
   return wrapper;
 }
 
-const DIALOG_DELETE_KINDS = ["identification", "reference", "parameter", "field", "dtc"];
+const DIALOG_DELETE_KINDS = ["identification", "reference", "parameter", "field", "dtc", "datasheet"];
 
 const EDITORS = {
   vehicle:{table:"vehicles", title:"Fahrzeug", context:"Fahrzeugdaten"},
@@ -99,7 +110,8 @@ const EDITORS = {
   reference:{table:"accepted_identification_values", title:"Referenzwert", context:"Serienstand"},
   parameter:{table:"diagnostic_parameters", title:"Diagnoseparameter", context:"Diagnose"},
   field:{table:"signal_fields", title:"Signalfeld", context:"Signalauswertung"},
-  dtc:{table:"dtc_config", title:"DTC-Abfrage", context:"Diagnose"}
+  dtc:{table:"dtc_config", title:"DTC-Abfrage", context:"Diagnose"},
+  datasheet:{table:"reference_datasheets", title:"Referenzdatenblatt", context:"Prüfablauf"}
 };
 
 const SIGNAL_LABELS = {
@@ -278,6 +290,8 @@ function renderVehicleWorkspace(vehicle, sensors) {
       <div class="description-box"><span>Beschreibung</span><p>${esc(vehicle.description || "Keine Beschreibung hinterlegt.")}</p></div>
     </section>
 
+    ${renderDatasheetSection(vehicle)}
+
     <section class="sensor-management-section">
       <div class="sensor-selector-row">
         <label class="sensor-selector"><span>Radarsensor auswählen</span>
@@ -291,6 +305,49 @@ function renderVehicleWorkspace(vehicle, sensors) {
     </section>
 
     <div class="danger-zone"><div><strong>Fahrzeug löschen</strong><p>Nur möglich, wenn keine Sensoren mehr zugeordnet sind.</p></div>${action("Fahrzeug löschen", "deleteVehicle", vehicle.id, "danger")}</div>`;
+}
+
+// Referenzdatenblatt für Referenzmessung und Prüfung (Masterarbeit Kap. 6.2)
+function number(value, digits=1) {
+  return value === null || value === undefined ? null : Number(value).toLocaleString("de-DE", {maximumFractionDigits:digits});
+}
+
+function withUnit(value, unit, digits=1) {
+  const text = number(value, digits);
+  return text === null ? null : `${text} ${unit}`;
+}
+
+function renderDatasheetSection(vehicle) {
+  const sheet = related("reference_datasheets", "vehicle_id", vehicle.id)[0];
+  const button = sheet
+    ? action("Datenblatt bearbeiten", "editDatasheet", sheet.id)
+    : action("+ Referenzdatenblatt anlegen", "newDatasheet", null, "primary");
+  const directions = {weg:"nur entfernend", weg_hin:"entfernend und annähernd"};
+  const range = (low, high, unit) => low === null && high === null ? null : `${number(low) ?? "…"} – ${number(high) ?? "…"} ${unit}`;
+  const body = sheet ? `
+      <h3 class="datasheet-heading">Festlegungen</h3>
+      <div class="facts-grid">
+        ${fact("Statischer Sollbereich", range(sheet.static_min_m, sheet.static_max_m, "m"))}
+        ${fact("Dynamisch prüfbare Richtungen", directions[sheet.directions] ?? null)}
+        ${fact("d_max", withUnit(sheet.d_max_m, "m"))}
+        ${fact("Ersatzwert „kein Ziel“", withUnit(sheet.no_target_value_m, "m"))}
+        ${fact("Polarisation", sheet.polarization)}
+        ${fact("Frequenzband", range(sheet.band_min_ghz, sheet.band_max_ghz, "GHz"))}
+      </div>
+      <h3 class="datasheet-heading">Referenzwerte bei 10 m</h3>
+      <div class="facts-grid">
+        ${fact("a_min", number(sheet.a_min, 2))}
+        ${fact("a_max", number(sheet.a_max, 2))}
+        ${fact("a_P", number(sheet.a_p, 2))}
+        ${fact("RadEsT-Temperatur", withUnit(sheet.radest_temperature_c, "°C"))}
+        ${fact("EIRP", withUnit(sheet.eirp_ref_dbm, "dBm", 2))}
+      </div>
+      <div class="description-box"><span>Quelle</span><p>${esc(sheet.source || "Von Hand eingetragen.")}</p></div>`
+    : '<p class="empty-state">Noch kein Referenzdatenblatt. Es wird für Referenzmessung (mindestens Ersatzwert) und Prüfung (alle Festlegungen und EIRP) gebraucht. Die Referenzwerte kann eine Referenzmessung eintragen.</p>';
+  return `<section class="vehicle-data-section datasheet-section">
+      <div class="section-heading"><div><h2>Referenzdatenblatt</h2><p>Festlegungen und Referenzwerte für Referenzmessung und Prüfung dieses Fahrzeugtyps.</p></div>${button}</div>
+      ${body}
+    </section>`;
 }
 
 function renderSensorWorkspace(sensor) {
@@ -508,6 +565,8 @@ function handleAction(actionName, id) {
     newField:() => openEditor("field",null,{parameter_id:id}),
     editField:() => { const row=find("signal_fields",id); openEditor("field",row,{parameter_id:row.parameter_id}); },
     newDtc:() => openEditor("dtc",null,{ecu_id:id}),
+    newDatasheet:() => openEditor("datasheet", null, {vehicle_id:selectedVehicleId}),
+    editDatasheet:() => openEditor("datasheet", find("reference_datasheets", id), {vehicle_id:selectedVehicleId}),
     editDtc:() => { const row=find("dtc_config",id); openEditor("dtc",row,{ecu_id:row.ecu_id}); }
   };
   actions[actionName]?.();

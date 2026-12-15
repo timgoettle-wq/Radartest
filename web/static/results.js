@@ -181,6 +181,7 @@ function renderResults() {
         const vehicleCell = row.insertCell();
         vehicleCell.append(textElement("strong", run.vehicle_name));
         vehicleCell.append(textElement("small", run.run_id));
+        row.insertCell().append(ablaufBadge(run));
         row.insertCell().textContent = String(run.test_count);
         row.insertCell().append(badge(run.quick_check_status));
         row.insertCell().append(badge(run.precheck_status));
@@ -194,6 +195,91 @@ function renderResults() {
     }
 
     $("emptyResults").hidden = visible.length > 0;
+}
+
+// ---------- Referenzmessung / Prüfung ----------
+
+const ABLAUF_TEXT = {referenz: "Referenzmessung", pruefung: "Prüfung"};
+const ABLAUF_ERGEBNIS = {
+    bestanden: ["success", "bestanden"], nicht_bestanden: ["error", "nicht bestanden"],
+    ungueltig: ["warning", "ungültig"], referenz: ["success", "abgeschlossen"],
+    keine_referenz: ["warning", "keine Referenz"]
+};
+
+function ablaufErgebnis(art, ergebnis, zustand) {
+    if (zustand === "abgebrochen") return ["warning", "abgebrochen"];
+    if (zustand === "fehler") return ["error", "Fehler"];
+    if (zustand === "laeuft" || zustand === "wartet") return ["warning", "läuft"];
+    return ABLAUF_ERGEBNIS[ergebnis] || ["neutral", ergebnis || "–"];
+}
+
+function ablaufBadge(run) {
+    if (!run.ablauf) return textElement("span", "Freie Messung", "muted");
+    const [klasse, text] = ablaufErgebnis(run.ablauf, run.ablauf_ergebnis, run.ablauf_zustand);
+    return textElement("span", (ABLAUF_TEXT[run.ablauf] || run.ablauf) + ": " + text, "status-pill " + klasse);
+}
+
+function zahl(value, digits = 2) {
+    return value === null || value === undefined ? "–" : Number(value).toFixed(digits).replace(".", ",");
+}
+
+function kleineTabelle(kopf, zeilen) {
+    const table = document.createElement("table");
+    table.className = "results-table compact-table";
+    const head = table.createTHead().insertRow();
+    kopf.forEach(text => { const th = document.createElement("th"); th.textContent = text; head.append(th); });
+    const body = table.createTBody();
+    zeilen.forEach(zeile => { const row = body.insertRow(); zeile.forEach(text => { row.insertCell().textContent = text; }); });
+    const wrap = document.createElement("div");
+    wrap.className = "table-scroll";
+    wrap.append(table);
+    return wrap;
+}
+
+function renderAblauf(ablauf) {
+    const card = $("archiveAblauf");
+    card.hidden = !ablauf;
+    if (!ablauf) return;
+    const [klasse, text] = ablaufErgebnis(ablauf.art, ablauf.ergebnis, ablauf.zustand);
+    $("archiveAblaufTitle").textContent = ablauf.art_text || ABLAUF_TEXT[ablauf.art] || "Prüfablauf";
+    $("archiveAblaufStatus").className = "status-pill " + klasse;
+    $("archiveAblaufStatus").textContent = text;
+    const content = $("archiveAblaufContent");
+    content.replaceChildren();
+    const k = ablauf.kennwerte || {};
+    const ref = ablauf.datenblatt || {};
+    const temperaturen = (ablauf.temperatur || []).map(t => t.temperatur_c).filter(v => v !== null && v !== undefined);
+    const eirp = (ablauf.temperatur || []).map(t => t.eirp_dbm).filter(v => v !== null && v !== undefined);
+    if (ablauf.fehler) content.append(textElement("p", "Fehler: " + ablauf.fehler, "inline-warning"));
+    if ((ablauf.befunde || []).length) {
+        const liste = document.createElement("ul");
+        liste.className = "befunde";
+        const art = {ungueltig: "ungültig", nicht_bestanden: "nicht bestanden", hinweis: "Hinweis"};
+        ablauf.befunde.forEach(b => liste.append(textElement("li", (art[b.art] || b.art) + ": " + b.text, b.art)));
+        content.append(liste);
+    }
+    content.append(kleineTabelle(["", "Gemessen", "Referenz"], [
+        ["a_min", zahl(k.a_min), zahl(ref.a_min)],
+        ["a_max", zahl(k.a_max), zahl(ref.a_max)],
+        ["a_P", zahl(k.a_p), zahl(ref.a_p)],
+        ["σ_P in dBsm", zahl(k.sigma_p_dbsm), "–"],
+        ["Enddistanz dyn. / d_max in m", zahl(k.d_end_m, 0), zahl(ref.d_max_m, 0)],
+        ["RadEsT-Temperatur Anfang / Ende in °C", temperaturen.length ? zahl(temperaturen[0], 1) + " / " + zahl(temperaturen.at(-1), 1) : "–", zahl(ref.radest_temperature_c, 1)],
+        ["EIRP Anfang / Ende in dBm", eirp.length ? zahl(eirp[0], 1) + " / " + zahl(eirp.at(-1), 1) : "–", zahl(ref.eirp_ref_dbm, 1)],
+        ["Wiederholungen", String(ablauf.wiederholungen ?? 0), ""]
+    ]));
+    if ((ablauf.statisch || []).length) {
+        content.append(textElement("h3", "Statisch"));
+        content.append(kleineTabelle(["Distanz", "Versuch", "Median", "Abweichung", "Geisterpunkte", "Ergebnis"],
+            ablauf.statisch.map(s => [zahl(s.distanz_m, 0) + " m", String(s.versuch ?? 1), zahl(s.median_m) + " m",
+                zahl(s.abweichung_m) + " m", String(s.n_geist ?? "–"), String(s.ergebnis || "–").replace("_", " ")])));
+    }
+    if ((ablauf.dynamisch || []).length) {
+        content.append(textElement("h3", "Dynamisch"));
+        content.append(kleineTabelle(["Fahrt", "Zeitversatz", "Längste Lücke", "Im Band", "Geisterpunkte", "Sichtprüfung"],
+            ablauf.dynamisch.map(d => [d.label, zahl(d.zeitversatz_s) + " s", zahl(d.laengste_luecke_s) + " s",
+                zahl(100 * d.anteil_im_band, 0) + " %", String(d.n_geist), (d.entscheidung || "–").replace("_", " ")])));
+    }
 }
 
 function fact(label, value) {
@@ -262,6 +348,7 @@ function renderRun(data) {
         fact("Ende", formatDate(run.end_time)),
         fact("Git-Commit", run.software?.git_commit || "Nicht erfasst")
     );
+    renderAblauf(run.pruefablauf);
     renderQuickCheck(run.quick_check, summary.quick_check_status);
     renderPrecheck(run.precheck, summary.precheck_status);
     renderMeasurements(summary.run_id, run.tests || []);
@@ -362,7 +449,7 @@ function renderMeasurements(runId, tests) {
     for (const test of tests) {
         const row = body.insertRow();
         row.insertCell().textContent = testTypeLabel(test.type);
-        row.insertCell().textContent = parameterText(test);
+        row.insertCell().textContent = (test.pruefablauf?.label ? test.pruefablauf.label + " · " : "") + parameterText(test);
         row.insertCell().append(badge(test.status));
         row.insertCell().textContent = formatDate(test.start_time);
         row.insertCell().textContent = test.sample_count ?? "–";
