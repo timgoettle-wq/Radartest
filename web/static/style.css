@@ -1219,11 +1219,10 @@ button.primary,.database-page button.secondary,.database-page button.danger,.res
 /* ---------- Referenzmessung und Prüfung (empfohlener Prüfablauf) ---------- */
 .flow-selector {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 0;padding:0;border:0;}
 .flow-selector legend {font-size:13px;color:var(--text-muted);font-weight:700;margin-bottom:6px;padding:0;}
-.flow-selector label {display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--green-border);border-radius:9px;background:white;cursor:pointer;font-weight:400 !important;color:var(--text-primary) !important;font-size:14px !important;}
+.flow-selector label {display:flex;gap:10px;align-items:center;padding:12px 14px;border:1px solid var(--green-border);border-radius:9px;background:white;cursor:pointer;font-weight:400 !important;color:var(--text-primary) !important;font-size:14px !important;}
 .flow-selector label:has(input:checked) {border-color:var(--green-primary);background:#eef8f2;box-shadow:0 0 0 3px rgba(0,129,67,.1);}
-.flow-selector input {margin-top:3px;}
+.flow-selector input {margin:0;}
 .flow-selector span {display:flex;flex-direction:column;gap:3px;}
-.flow-selector small {color:var(--text-muted);font-size:12px;}
 .datasheet-info {grid-column:1/-1;padding:11px 14px;border-radius:8px;background:#f1f8f4;border-left:4px solid var(--green-primary);font-size:14px;}
 .datasheet-info.warning {background:#fff6e0;border-left-color:#d98b00;}
 .datasheet-info[hidden] {display:none;}
