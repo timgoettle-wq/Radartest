@@ -40,7 +40,7 @@ const FIELD_INFO = {
   enabled:{label:"Aktiv", boolean:true}, value:{label:"Zulässiger Referenzwert"}, note:{label:"Notiz / Quelle", textarea:true},
   subfunction:{label:"Subfunktion"}, status_mask:{label:"Statusmaske"}, factor:{label:"Skalierung / Faktor"},
   value_offset:{label:"Wert-Offset"}, unit:{label:"Einheit"},
-  static_min_m:{label:"Statischer Sollbereich von [m]"}, static_max_m:{label:"Statischer Sollbereich bis [m]"},
+  airgap_m:{label:"Airgap [m]"}, static_min_m:{label:"Statischer Sollbereich von [m]"}, static_max_m:{label:"Statischer Sollbereich bis [m]"},
   directions:{label:"Dynamisch prüfbare Richtungen", choices:[["weg","nur entfernend"],["weg_hin","entfernend und annähernd"]]},
   d_max_m:{label:"d_max [m]"}, no_target_value_m:{label:"Ersatzwert „kein Ziel“ [m]"},
   polarization:{label:"Polarisation", choices:[["V","vertikal (V)"],["H","horizontal (H)"],["P45","+45° (P45)"],["M45","−45° (M45)"]]},
@@ -54,7 +54,7 @@ const FIELD_INFO = {
 const COLUMN_ORDER = {
   vehicles:["manufacturer", "model", "variant", "generation", "year_from", "year_to", "description"],
   vehicle_key_numbers:["hsn", "tsn"],
-  reference_datasheets:["static_min_m", "static_max_m", "directions", "d_max_m", "no_target_value_m",
+  reference_datasheets:["airgap_m", "static_min_m", "static_max_m", "directions", "d_max_m", "no_target_value_m",
     "polarization", "band_min_ghz", "band_max_ghz", "a_min", "a_max", "a_p", "radest_temperature_c",
     "eirp_ref_dbm", "source"]
 };
@@ -327,6 +327,7 @@ function renderDatasheetSection(vehicle) {
   const body = sheet ? `
       <h3 class="datasheet-heading">Festlegungen</h3>
       <div class="facts-grid">
+        ${fact("Airgap", withUnit(sheet.airgap_m, "m", 2))}
         ${fact("Statischer Sollbereich", range(sheet.static_min_m, sheet.static_max_m, "m"))}
         ${fact("Dynamisch prüfbare Richtungen", directions[sheet.directions] ?? null)}
         ${fact("d_max", withUnit(sheet.d_max_m, "m"))}
@@ -343,7 +344,7 @@ function renderDatasheetSection(vehicle) {
         ${fact("EIRP", withUnit(sheet.eirp_ref_dbm, "dBm", 2))}
       </div>
       <div class="description-box"><span>Quelle</span><p>${esc(sheet.source || "Von Hand eingetragen.")}</p></div>`
-    : '<p class="empty-state">Noch kein Referenzdatenblatt. Es wird für Referenzmessung (mindestens Ersatzwert) und Prüfung (alle Festlegungen und EIRP) gebraucht. Die Referenzwerte kann eine Referenzmessung eintragen.</p>';
+    : '<p class="empty-state">Noch kein Referenzdatenblatt. Es wird für Referenzmessung (mindestens Airgap und Ersatzwert) und Prüfung (alle Festlegungen und EIRP) gebraucht. Die Referenzwerte kann eine Referenzmessung eintragen.</p>';
   return `<section class="vehicle-data-section datasheet-section">
       <div class="section-heading"><div><h2>Referenzdatenblatt</h2><p>Festlegungen und Referenzwerte für Referenzmessung und Prüfung dieses Fahrzeugtyps.</p></div>${button}</div>
       ${body}

@@ -29,6 +29,8 @@ class FakeController:
         self.test_run = TestRun(vehicle_id, {"id": vehicle_id}, base_directory=tmp)
         self.precheck_done = True
         self.precheck_skipped = False
+        self.airgap_m = 0.54
+        self.precheck_airgaps = []
         self.radest_temperature_c = None
         self._precheck = precheck or {
             "polarization": "8,77.00", "frequency_range": [76.0, 77.0], "power": 28.0,
@@ -79,6 +81,9 @@ class FakeController:
 
     def run_precheck(self, airgap_m=None):
         self.precheck_runs += 1
+        self.precheck_airgaps.append(airgap_m)
+        if airgap_m is not None:
+            self.airgap_m = airgap_m
         if self._precheck_wiederholt is not None:
             self._precheck = self._precheck_wiederholt
         return self.get_precheck_result()

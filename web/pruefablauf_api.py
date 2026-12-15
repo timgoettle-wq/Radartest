@@ -15,6 +15,7 @@ from pruefablauf.ablauf import ARTEN, PRUEFUNG, REFERENZ, Pruefablauf
 
 # Feldnamen für Meldungen in der Oberfläche
 FELDNAMEN = {
+    "airgap_m": "Airgap",
     "static_min_m": "statischer Sollbereich von",
     "static_max_m": "statischer Sollbereich bis",
     "directions": "prüfbare Richtungen",
@@ -56,13 +57,19 @@ def status(controller):
     return None if ablauf is None else ablauf.status()
 
 
+def _m(wert):
+    return "–" if wert is None else f"{wert:.2f} m".replace(".", ",")
+
+
 def voraussetzungen(art, datenblatt):
     """Liste der fehlenden Angaben im Referenzdatenblatt."""
     if art == PRUEFUNG:
         fehlend = missing_reference_values(datenblatt)
     else:
-        fehlend = [] if datenblatt and datenblatt.get("no_target_value_m") is not None \
-            else ["no_target_value_m"]
+        fehlend = [
+            name for name in ("airgap_m", "no_target_value_m")
+            if not datenblatt or datenblatt.get(name) is None
+        ]
     return [FELDNAMEN.get(name, name) for name in fehlend]
 
 
@@ -114,6 +121,13 @@ def make_pruefablauf_router(lock, get_controller, backup):
                     400,
                     "Im Referenzdatenblatt fehlt: " + ", ".join(fehlend)
                     + ". Bitte in der Datenpflege eintragen.",
+                )
+            gesetzt = getattr(controller, "airgap_m", None)
+            if gesetzt is None or abs(gesetzt - blatt["airgap_m"]) > 0.005:
+                raise HTTPException(
+                    400,
+                    f"Der Precheck lief mit Airgap {_m(gesetzt)}, im Referenzdatenblatt "
+                    f"steht {_m(blatt['airgap_m'])}. Bitte den Precheck wiederholen.",
                 )
             ablauf = Pruefablauf(controller, art, blatt)
             _aktuell["ablauf"] = ablauf

@@ -81,6 +81,7 @@ class Pruefablauf:
             "end_time": None,
             "schritte": schritte,
             "datenblatt": self.datenblatt,
+            "airgap_m": getattr(controller, "airgap_m", None),
             "temperatur": [],             # [{schritt, temperatur_c, eirp_dbm, zeit}]
             "precheck": [],               # je Versuch die Abweichungen
             "eigenerkennung": None,
@@ -556,7 +557,7 @@ class Pruefablauf:
             self._setze(aktuell="Precheck wird wiederholt")
             with self._lock:
                 self._zustand["wiederholungen"] += 1
-            c.run_precheck()
+            c.run_precheck(self.datenblatt.get("airgap_m"))
             abweichungen = aw.precheck_vergleichen(c.get_precheck_result(), self.datenblatt)
             with self._lock:
                 self._zustand["precheck"].append(

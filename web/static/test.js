@@ -330,7 +330,8 @@ function formatAirgap(value) {
 async function loadPrecheckSettings() {
     try {
         const data = await apiRequest("/api/precheck/settings");
-        if (data.airgap_m !== null && data.airgap_m !== undefined) {
+        // gesperrt = Airgap kommt aus dem Referenzdatenblatt
+        if (data.airgap_m !== null && data.airgap_m !== undefined && !$("airgapInput").readOnly) {
             $("airgapInput").value = Number(data.airgap_m).toFixed(2);
         }
     } catch {

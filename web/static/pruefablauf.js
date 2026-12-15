@@ -104,6 +104,39 @@ window.Pruefablauf = (() => {
         $("toTestsButton").textContent = aktiv() ? "Weiter zur " + ART_TEXT[state.flow] : "Weiter zur Prüfung";
         $("ablaufTitle").textContent = ART_TEXT[state.flow];
         $("datasheetInfo").hidden = true;
+        airgapAusDatenblatt();
+    }
+
+    // Referenzmessung und Prüfung: Airgap fest aus dem Referenzdatenblatt,
+    // weil a_min, a_max und a_P nur für diesen Airgap gelten.
+    async function airgapAusDatenblatt() {
+        const input = $("airgapInput");
+        if (!aktiv()) return airgapFreigeben();
+        let airgap = null;
+        try {
+            const data = await apiRequest("/api/pruefablauf/datenblatt/" + encodeURIComponent(vehicleIdAktuell()));
+            airgap = data.datenblatt?.airgap_m ?? null;
+        } catch {
+            // ohne Datenblatt bleibt das Feld gesperrt, der Start meldet, was fehlt
+        }
+        input.readOnly = true;
+        if (airgap !== null) input.value = Number(airgap).toFixed(2);
+        $("airgapHint").textContent = airgap !== null
+            ? "Aus dem Referenzdatenblatt des Fahrzeugs."
+            : "Im Referenzdatenblatt fehlt der Airgap. Bitte in der Datenpflege eintragen.";
+    }
+
+    function airgapFreigeben() {
+        if ($("airgapInput").readOnly && typeof loadPrecheckSettings === "function") {
+            $("airgapInput").readOnly = false;
+            loadPrecheckSettings();
+        }
+        $("airgapInput").readOnly = false;
+        $("airgapHint").textContent = "Abstand Radarsensor zum RadEsT.";
+    }
+
+    function vehicleIdAktuell() {
+        return (typeof uiState !== "undefined" && uiState.vehicleId) || $("vehicle").value;
     }
 
     function reset() {
@@ -112,6 +145,7 @@ window.Pruefablauf = (() => {
         state.sichtKey = null;
         flowSperren(false);
         $("skipPrecheckButton").hidden = false;
+        airgapFreigeben();
         $("toTestsButton").textContent = "Weiter zur Prüfung";
         $("ablaufStartButton").hidden = false;
         $("ablaufStartButton").disabled = false;
@@ -467,6 +501,7 @@ window.Pruefablauf = (() => {
         }
 
         teile.push("<h2>Kennwerte</h2>" + tabelle(["", "Gemessen", "Referenzdatenblatt"], [
+            ["Airgap in m", fmt(status.airgap_m, 2), fmt(ref.airgap_m, 2)],
             ["a_min", fmt(k.a_min, 2), fmt(ref.a_min, 2)],
             ["a_max", fmt(k.a_max, 2), fmt(ref.a_max, 2)],
             ["a_P", fmt(k.a_p, 2), fmt(ref.a_p, 2)],
