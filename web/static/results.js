@@ -185,6 +185,9 @@ function renderResults() {
         row.insertCell().textContent = String(run.test_count);
         row.insertCell().append(badge(run.quick_check_status));
         row.insertCell().append(badge(run.precheck_status));
+        // Spaltennamen für die Kartenansicht auf dem Handy
+        const kopf = [...body.closest("table").querySelectorAll("thead th")].map(th => th.textContent);
+        [...row.cells].forEach((cell, index) => { cell.dataset.label = kopf[index] || ""; });
         row.addEventListener("click", () => openRun(run.run_id));
         row.addEventListener("keydown", event => {
             if (event.key === "Enter" || event.key === " ") {

@@ -1244,7 +1244,7 @@ button.primary,.database-page button.secondary,.database-page button.danger,.res
 .ablauf-schritte li.ungueltig i {background:#7d8a84;}
 .ablauf-warten {margin-top:18px;display:flex;flex-direction:column;gap:12px;}
 .ablauf-warten[hidden] {display:none;}
-.ablauf-warten canvas, .protokoll-chart {width:100%;height:380px;display:block;}
+.ablauf-warten canvas, .protokoll-chart {width:100%;height:auto;display:block;}
 .dynamik-info {display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0;font-size:14px;}
 .text-error {color:#c0262d;}
 .sicht-buttons button {min-width:150px;}
@@ -1269,3 +1269,35 @@ input[readonly] {background:#eef3f0;color:#45584d;cursor:default;}
 .app-header .utility-nav .shutdown-button:hover {background:rgba(255,255,255,.12);color:white;}
 .shutdown-screen {max-width:640px;margin:80px auto;padding:0 24px;font-family:inherit;}
 .shutdown-screen h1 {color:var(--green-primary, #008143);}
+
+/* ---------- Handy (zuletzt, damit es die Regeln oben überschreibt) ---------- */
+@media (max-width:650px) {
+    .app-header .utility-nav {flex-wrap:wrap;row-gap:8px;column-gap:16px;max-width:100%;}
+    .app-header .utility-nav .shutdown-button {white-space:nowrap;padding:4px 10px;font-size:12px;}
+    .system-strip {gap:8px 14px;}
+}
+@media (max-width:650px) {
+    #ablaufKennwerte.metric-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+    #ablaufKennwerte .metric-card {padding:10px 12px;}
+    #ablaufKennwerte .metric-card strong {font-size:16px;}
+    .protokoll-tabelle {font-size:12px;}
+    .protokoll-tabelle th, .protokoll-tabelle td {padding:5px 6px;}
+    .protokoll-tabelle th {white-space:normal;}
+    .table-scroll {-webkit-overflow-scrolling:touch;}
+    .ablauf-warten .step-actions button, .ablauf-warten .step-actions {width:100%;}
+}
+@media (max-width:650px) {
+    /* Ergebnisliste als Karten statt breiter Tabelle */
+    .results-table.stack-mobile thead {display:none;}
+    .results-table.stack-mobile, .results-table.stack-mobile tbody, .results-table.stack-mobile tr {display:block;width:100%;}
+    .results-table.stack-mobile tr {padding:10px 12px;border-bottom:1px solid var(--green-border);box-sizing:border-box;}
+    .results-table.stack-mobile td {display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:center;padding:4px 0;border:0;}
+    .results-table.stack-mobile td::before {content:attr(data-label);font-size:12px;color:var(--text-muted);font-weight:700;}
+    .results-table.stack-mobile td small {max-width:none;}
+    .section-title {flex-wrap:wrap;gap:6px;}
+}
+@media (max-width:650px) {
+    .results-table.stack-mobile td > * {grid-column:2;justify-self:start;}
+    /* Kopfzeile auf dem Handy nicht festhalten, sie verdeckt sonst ein Viertel des Bildschirms */
+    .app-header {position:static;}
+}
