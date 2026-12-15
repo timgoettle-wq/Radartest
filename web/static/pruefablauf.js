@@ -353,7 +353,7 @@ window.Pruefablauf = (() => {
     // ---------- Diagramme ----------
 
     function leinwand(canvas, hoehe) {
-        const breite = Math.max(320, canvas.clientWidth || canvas.width);
+        const breite = Math.max(260, canvas.clientWidth || canvas.width);
         const ratio = window.devicePixelRatio || 1;
         canvas.width = breite * ratio;
         canvas.height = hoehe * ratio;
@@ -421,13 +421,23 @@ window.Pruefablauf = (() => {
 
     function dynamikZeichnen(canvas, e) {
         if (!canvas) return;
-        const {ctx, breite, hoehe} = leinwand(canvas, 380);
+        const {ctx, breite, hoehe} = leinwand(canvas, Math.min(380, Math.max(300, (canvas.clientWidth || 600) * 0.9)));
         const punkte = e.punkte || [];
         if (!punkte.length) return;
         const minX = Math.min(...punkte.map(p => p.t));
         const maxX = Math.max(...punkte.map(p => p.t), minX + 1);
         const maxY = Math.max(e.start_m, e.ende_m) * 1.12;
-        const pad = {l: 46, r: 16, t: 34, b: 30};
+        // Legende vorab anordnen, auf schmalen Bildschirmen in mehreren Zeilen
+        const legende = [[FARBE.soll, "Soll"], [FARBE.ist, "Fahrzeug im Band"], [FARBE.aus, "außerhalb Band"], [FARBE.geist, "Geist"], [FARBE.ist, "× kein Ziel / Ersatzwert"]];
+        const positionen = [];
+        let lx = 46, ly = 12;
+        for (const [farbe, text] of legende) {
+            const w = ctx.measureText(text).width + 14;
+            if (lx > 46 && lx + w > breite - 16) { lx = 46; ly += 18; }
+            positionen.push([farbe, text, lx, ly]);
+            lx += w + 18;
+        }
+        const pad = {l: 46, r: 16, t: ly + 22, b: 30};
         const {x, y} = achsen(ctx, pad, breite, hoehe, minX, maxX, 0, maxY, "Zeit (Ist um Zeitversatz verschoben)");
         // Toleranzband ± (1 m + 1 % · d_Soll)
         const schritte = 200;
@@ -459,12 +469,9 @@ window.Pruefablauf = (() => {
         }
         ctx.globalAlpha = 1;
         // Legende
-        const legende = [[FARBE.soll, "Soll"], [FARBE.ist, "Fahrzeug im Band"], [FARBE.aus, "außerhalb Band"], [FARBE.geist, "Geist"], [FARBE.ist, "× kein Ziel / Ersatzwert"]];
-        let lx = pad.l;
         ctx.textAlign = "left";
-        for (const [farbe, text] of legende) {
-            ctx.fillStyle = farbe; ctx.fillRect(lx, 12, 10, 10); ctx.fillStyle = FARBE.text; ctx.fillText(text, lx + 14, 21);
-            lx += ctx.measureText(text).width + 32;
+        for (const [farbe, text, px, py] of positionen) {
+            ctx.fillStyle = farbe; ctx.fillRect(px, py, 10, 10); ctx.fillStyle = FARBE.text; ctx.fillText(text, px + 14, py + 9);
         }
     }
 
