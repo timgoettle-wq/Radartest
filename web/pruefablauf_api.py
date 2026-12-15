@@ -135,6 +135,16 @@ def make_pruefablauf_router(lock, get_controller, backup):
             ablauf.start()
             return {"pruefablauf": ablauf.status()}
 
+    @router.post("/ausrichtung-bestaetigen")
+    def ausrichtung_bestaetigen():
+        with lock:
+            ablauf = ablauf_or_400(controller_or_400())
+            try:
+                ablauf.antworten("ausrichtung")
+            except RuntimeError as error:
+                raise HTTPException(409, str(error)) from error
+            return {"pruefablauf": ablauf.status()}
+
     @router.post("/precheck-wiederholen")
     def precheck_wiederholen():
         with lock:

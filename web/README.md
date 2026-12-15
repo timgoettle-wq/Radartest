@@ -23,7 +23,8 @@ Beim Verbinden wird einer von drei Abläufen gewählt:
 Nach Quick Check und Precheck läuft der Ablauf automatisch auf dem Pi
 (`pruefablauf/ablauf.py`): Temperatur ≥ 30 °C, Vergleich Precheck mit
 Referenz (nur Prüfung, bei Abweichung einmal wiederholen), Eigenerkennung bei
-10 m mit attSet 4, Leiter bei 10 m (attSet 14 … 0, nach dem ersten Geist eine
+10 m mit attSet 4 zum Ausrichten (misst fortlaufend mit Live-Anzeige, bis der
+Prüfer „Ausrichtung passt“ bestätigt), Leiter bei 10 m (attSet 14 … 0, nach dem ersten Geist eine
 halbe Stufe darüber), Prüfpegel a_P = a_min + 1, statisch 10/25/50/100 m,
 dynamisch Modus 1 mit 20 km/h ab 10 m (erst entfernend, dann annähernd),
 Kontrolle bei a_P und 10 m. Bei der Prüfung entscheidet der Prüfer jede
