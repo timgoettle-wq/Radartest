@@ -7,6 +7,8 @@ from contextlib import closing
 from fastapi import APIRouter, HTTPException
 from database.database import get_connection, DB_PATH
 
+from radest.settings import validate_airgap_m
+
 TABLES = {
     "vehicles": ("Fahrzeuge", {}),
     "vehicle_key_numbers": ("HSN/TSN", {"vehicle_id": "vehicles"}),
@@ -122,6 +124,8 @@ def validate_reference_datasheet(result):
                              ("band_min_ghz", "band_max_ghz", "Frequenzband")):
         if result.get(low) is not None and result.get(high) is not None and result[low] > result[high]:
             raise ValueError(f"{label}: Untergrenze größer als Obergrenze")
+    if result.get("airgap_m") is not None:
+        result["airgap_m"] = validate_airgap_m(result["airgap_m"])
     for name in ("static_min_m", "static_max_m", "d_max_m"):
         if result.get(name) is not None and result[name] <= 0:
             raise ValueError(f"{name}: muss größer als 0 sein")

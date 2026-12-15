@@ -34,8 +34,12 @@ in `pruefablauf/auswertung.py`. Das Protokoll steht in `run.json` unter
 
 Das Referenzdatenblatt (Tabelle `reference_datasheets`, eine Zeile je
 Fahrzeug) wird in der Datenpflege beim Fahrzeug gepflegt. Die Referenzmessung
-braucht nur den Ersatzwert „kein Ziel“, die Prüfung alle Festlegungen und die
-Referenz-EIRP.
+braucht nur Airgap und Ersatzwert „kein Ziel“, die Prüfung alle Festlegungen
+und die Referenz-EIRP. In Referenzmessung und Prüfung ist das Airgap-Feld im
+Precheck gesperrt und zeigt den Airgap aus dem Datenblatt, weil a_min, a_max
+und a_P nur für diesen Airgap gelten. Der Ablauf startet nur, wenn der
+Precheck mit genau diesem Airgap lief. Die freie Messung merkt sich weiter den
+zuletzt eingegebenen Airgap.
 
 Alle Ressourcen werden lokal geladen; keine CDN- oder Internetabhängigkeit.
 `GET /api/status` liefert den aktuellen Controller-/TestRun-Zustand, damit die

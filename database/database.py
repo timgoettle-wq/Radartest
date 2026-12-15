@@ -113,7 +113,7 @@ def _ensure_vehicle_columns(connection):
 # Festlegungen, die von Hand gepflegt werden, unten die Referenzwerte aus der
 # Referenzmessung (können auch von Hand eingetragen werden).
 REFERENCE_DATASHEET_COLUMNS = (
-    "static_min_m", "static_max_m", "directions", "d_max_m",
+    "airgap_m", "static_min_m", "static_max_m", "directions", "d_max_m",
     "no_target_value_m", "polarization", "band_min_ghz", "band_max_ghz",
     "a_min", "a_max", "a_p", "radest_temperature_c", "eirp_ref_dbm", "source",
 )
@@ -126,10 +126,16 @@ REFERENCE_MEASURED_COLUMNS = (
 
 # Ohne diese Werte kann keine Prüfung mit Bewertung laufen
 REFERENCE_REQUIRED_COLUMNS = (
-    "static_min_m", "static_max_m", "directions", "d_max_m",
+    "airgap_m", "static_min_m", "static_max_m", "directions", "d_max_m",
     "no_target_value_m", "polarization", "band_min_ghz", "band_max_ghz",
     "eirp_ref_dbm",
 )
+
+
+# Nachträglich ergänzt; bestehende Datenbanken bekommen die Spalte per ALTER TABLE.
+# Der Airgap ist eine Festlegung je Fahrzeugtyp: a_min, a_max und a_P gelten
+# nur für den Airgap, mit dem die Referenzmessung lief.
+REFERENCE_ADDED_COLUMNS = (("airgap_m", "REAL"),)
 
 
 def _ensure_reference_datasheet_schema(connection):
@@ -138,6 +144,7 @@ def _ensure_reference_datasheet_schema(connection):
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             vehicle_id INTEGER NOT NULL UNIQUE,
 
+            airgap_m REAL,
             static_min_m REAL,
             static_max_m REAL,
             directions TEXT,
@@ -159,6 +166,17 @@ def _ensure_reference_datasheet_schema(connection):
                 ON DELETE CASCADE
         )
     """)
+    # Spalten, die nach dem ersten Anlegen dazugekommen sind
+    existing = {
+        row[1] for row in connection.execute("PRAGMA table_info(reference_datasheets)")
+    }
+    for name, kind in REFERENCE_ADDED_COLUMNS:
+        if name not in existing:
+            try:
+                connection.execute(f"ALTER TABLE reference_datasheets ADD COLUMN {name} {kind}")
+            except sqlite3.OperationalError as error:
+                if "duplicate column" not in str(error).lower():
+                    raise
     connection.commit()
 
 

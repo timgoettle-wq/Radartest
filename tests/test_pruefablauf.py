@@ -10,7 +10,7 @@ from tests.fake_pruefstand import FakeController
 
 
 MACH_E = {
-    "vehicle_id": 2, "static_min_m": 10.0, "static_max_m": 100.0, "directions": "weg_hin",
+    "vehicle_id": 2, "airgap_m": 0.54, "static_min_m": 10.0, "static_max_m": 100.0, "directions": "weg_hin",
     "d_max_m": 100.0, "no_target_value_m": 200.0, "polarization": "V",
     "band_min_ghz": 76.0, "band_max_ghz": 81.0, "eirp_ref_dbm": 28.0,
 }
@@ -201,6 +201,8 @@ class AblaufTest(unittest.TestCase):
         c = FakeController(self.tmp.name, precheck=schlecht, precheck_wiederholt=schlecht)
         z = self.laufen(c, PRUEFUNG, MACH_E)
         self.assertEqual(c.precheck_runs, 1)
+        # Wiederholung mit dem Airgap aus dem Referenzdatenblatt
+        self.assertEqual(c.precheck_airgaps, [0.54])
         self.assertEqual(z["ergebnis"], "nicht_bestanden")
         # läuft trotzdem bis zum Ende
         self.assertIsNotNone(z["kontrolle"])
@@ -266,3 +268,77 @@ class AblaufTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AirgapDatenblattTest(unittest.TestCase):
+    """Airgap je Fahrzeugtyp im Referenzdatenblatt."""
+
+    def test_voraussetzungen(self):
+        from web.pruefablauf_api import voraussetzungen
+        self.assertEqual(voraussetzungen(REFERENZ, {"no_target_value_m": 200.0}), ["Airgap"])
+        self.assertEqual(voraussetzungen(REFERENZ, {"no_target_value_m": 200.0, "airgap_m": 0.54}), [])
+        self.assertIn("Airgap", voraussetzungen(PRUEFUNG, dict(MACH_E, airgap_m=None)))
+        self.assertEqual(voraussetzungen(PRUEFUNG, MACH_E), [])
+
+    def test_alte_datenbank_bekommt_spalte_und_validierung(self):
+        import sqlite3
+        from contextlib import closing
+        from pathlib import Path
+        import database.database as database
+        from web.database_api import validate_reference_datasheet
+        with tempfile.TemporaryDirectory() as tmp:
+            pfad = Path(tmp) / "alt.db"
+            with closing(sqlite3.connect(pfad)) as alt:
+                alt.execute("CREATE TABLE vehicles (id INTEGER PRIMARY KEY, manufacturer TEXT, model TEXT)")
+                alt.execute("CREATE TABLE reference_datasheets (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                            "vehicle_id INTEGER NOT NULL UNIQUE, d_max_m REAL)")
+                alt.execute("INSERT INTO vehicles VALUES (1, 'Ford', 'Mach-E')")
+                alt.execute("INSERT INTO reference_datasheets (vehicle_id, d_max_m) VALUES (1, 100)")
+                alt.commit()
+            with mock.patch.object(database, "DB_PATH", pfad):
+                with closing(database.get_connection()) as neu:
+                    spalten = {r[1] for r in neu.execute("PRAGMA table_info(reference_datasheets)")}
+                    neu.execute("UPDATE reference_datasheets SET airgap_m = 0.54 WHERE vehicle_id = 1")
+                    neu.commit()
+                self.assertIn("airgap_m", spalten)
+                self.assertEqual(database.get_reference_datasheet(1)["airgap_m"], 0.54)
+        werte = {"airgap_m": "0,545"}
+        validate_reference_datasheet(werte)
+        self.assertEqual(werte["airgap_m"], 0.55)
+        with self.assertRaises(ValueError):
+            validate_reference_datasheet({"airgap_m": 0.0})
+
+
+class AirgapStartTest(unittest.TestCase):
+    """Der Ablauf startet nur, wenn der Precheck mit dem Airgap des Datenblatts lief."""
+
+    def setUp(self):
+        import threading
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from web import pruefablauf_api
+        self.tmp = tempfile.TemporaryDirectory()
+        self.controller = FakeController(self.tmp.name, vehicle_id=2)
+        self.controller.is_measurement_running = lambda: False
+        app = FastAPI()
+        app.include_router(pruefablauf_api.make_pruefablauf_router(
+            threading.RLock(), lambda: self.controller, lambda: None))
+        self.client = TestClient(app)
+        patcher = mock.patch.object(pruefablauf_api, "get_reference_datasheet",
+                                    return_value=dict(MACH_E))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(pruefablauf_api.beenden)
+
+    def test_anderer_airgap_wird_abgelehnt(self):
+        self.controller.airgap_m = 0.6
+        antwort = self.client.post("/api/pruefablauf/start", params={"art": REFERENZ})
+        self.assertEqual(antwort.status_code, 400)
+        self.assertIn("0,54 m", antwort.json()["detail"])
+
+    def test_gleicher_airgap_startet(self):
+        self.controller.airgap_m = 0.54
+        antwort = self.client.post("/api/pruefablauf/start", params={"art": REFERENZ})
+        self.assertEqual(antwort.status_code, 200, antwort.text)
+        self.client.post("/api/pruefablauf/abbrechen")
