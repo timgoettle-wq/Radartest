@@ -278,6 +278,19 @@ window.Pruefablauf = (() => {
 
     function wartenAnzeigen(status) {
         const panel = $("ablaufWarten");
+        if (status.warten_auf === "ausrichtung") {
+            if (state.sichtKey !== "ausrichtung") {
+                state.sichtKey = "ausrichtung";
+                panel.innerHTML = `<div class="result-banner"><strong>RadEsT ausrichten:</strong> Ziel bei 10 m mit attSet 4. `
+                    + `Den RadEsT verstellen, bis das Fahrzeug die 10 m stabil meldet (Diagramm unten), dann bestätigen.`
+                    + `<div class="ausrichtung-live" id="ausrichtungLive"></div></div>`
+                    + `<div class="step-actions"><button id="ausrichtungButton" class="primary" type="button">Ausrichtung passt, weiter</button></div>`;
+                $("ausrichtungButton").onclick = event => aktion("/api/pruefablauf/ausrichtung-bestaetigen", event.target);
+            }
+            $("ausrichtungLive").textContent = status.aktuell || "";
+            panel.hidden = false;
+            return;
+        }
         if (status.warten_auf === "precheck") {
             const letzte = (status.precheck || []).at(-1) || {abweichungen: []};
             if (state.sichtKey !== "precheck") {
@@ -522,8 +535,8 @@ window.Pruefablauf = (() => {
             fmt(s.abweichung_m, 2), fmt(s.toleranz_m, 2), fmt(100 * (s.anteil_gueltig ?? 0), 0) + " %", String(s.n_geist ?? "–")];
         if (status.eigenerkennung) {
             const e = status.eigenerkennung;
-            teile.push("<h2>Eigenerkennung (10 m, attSet 4)</h2>" + tabelle(["Median in m", "Punkte unter 1 m", "korrekt"],
-                [[fmt(e.median_m, 2), String(e.n_eigenerkennung), e.korrekt ? "ja" : "nein"]]));
+            teile.push("<h2>Eigenerkennung / Ausrichten (10 m, attSet 4)</h2>" + tabelle(["Dauer bis Bestätigung in s", "Median letzte 5 s in m", "Punkte unter 1 m", "letzte 5 s korrekt"],
+                [[fmt(e.dauer_s, 0), fmt(e.median_m, 2), String(e.n_eigenerkennung ?? "–"), e.korrekt ? "ja" : "nein"]]));
         }
         if ((status.leiter || []).length) {
             teile.push("<h2>Leiter bei 10 m</h2>" + tabelle(["attSet", "RCS in dBsm", "Median in m", "gültig", "Geisterpunkte", "Ergebnis"],

@@ -133,12 +133,19 @@ class AblaufTest(unittest.TestCase):
         ablauf.start()
         antworten = list(antworten)
         ende = time.monotonic() + 60
+        ausrichten_seit = None
         while ablauf.laeuft() and time.monotonic() < ende:
             z = ablauf.status()
             if z["warten_auf"] == "sichtpruefung":
                 ablauf.antworten("sichtpruefung", antworten.pop(0) if antworten else "verfolgt")
             elif z["warten_auf"] == "precheck":
                 ablauf.antworten("precheck")
+            elif z["warten_auf"] == "ausrichtung":
+                # der Prüfer bestätigt, sobald die 10 m stabil gemeldet werden
+                # (oder nach einer Weile trotzdem, z. B. wenn es kein Fenster gibt)
+                ausrichten_seit = ausrichten_seit or time.monotonic()
+                if (z["ausrichtung"] or {}).get("korrekt") or time.monotonic() - ausrichten_seit > 3:
+                    ablauf.antworten("ausrichtung")
             time.sleep(0.02)
         self.assertFalse(ablauf.laeuft())
         return ablauf.status()
@@ -177,11 +184,34 @@ class AblaufTest(unittest.TestCase):
         self.assertEqual(z["ergebnis"], "ungueltig")
         self.assertEqual(c.statische_messungen, [])
 
-    def test_eigenerkennung_ungueltig(self):
-        c = FakeController(self.tmp.name, eigenerkennung=True)
+    def test_ausrichten_bis_bestaetigt(self):
+        # die ersten 40 Messpunkte falsch ausgerichtet, danach 10 m
+        c = FakeController(self.tmp.name, eigenerkennung=40)
         z = self.laufen(c, PRUEFUNG, MACH_E)
-        self.assertEqual(z["ergebnis"], "ungueltig")
-        self.assertEqual(z["befunde"][0]["schritt"], "eigenerkennung")
+        self.assertEqual(z["ergebnis"], "bestanden", z["befunde"])
+        e = z["eigenerkennung"]
+        self.assertTrue(e["korrekt"])
+        self.assertEqual(e["n_eigenerkennung"], 0)
+        self.assertGreaterEqual(e["dauer_s"], 1.0)
+
+    def test_ausrichten_wartet_auf_pruefer(self):
+        c = FakeController(self.tmp.name)
+        ablauf = Pruefablauf(c, PRUEFUNG, MACH_E)
+        ablauf.start()
+        ende = time.monotonic() + 10
+        while time.monotonic() < ende and not (ablauf.status()["ausrichtung"] or {}).get("korrekt"):
+            time.sleep(0.05)
+        time.sleep(1.0)
+        z = ablauf.status()
+        # korrekt, aber ohne Bestätigung geht es nicht weiter
+        self.assertEqual(z["warten_auf"], "ausrichtung")
+        self.assertEqual(z["leiter"], [])
+        ablauf.abbrechen()
+        ablauf.join(10)
+        z = ablauf.status()
+        self.assertEqual(z["zustand"], "abgebrochen")
+        schritt = next(s for s in z["schritte"] if s["id"] == "eigenerkennung")
+        self.assertNotEqual(schritt["status"], "ok")
 
     def test_kein_fenster_ungueltig(self):
         c = FakeController(self.tmp.name, a_geist=9.6, a_erkennung=10.0)

@@ -58,7 +58,9 @@ class FakeController:
         return math.floor((self.rcs_max(d) - rcs) / 4 * 4 + 1e-9) / 4
 
     def antwort(self, d, attset):
-        if self.eigenerkennung:
+        # True: immer unter 1 m; Zahl: so viele Messpunkte lang (falsch ausgerichtet)
+        if self.eigenerkennung is True or (
+                self.eigenerkennung and self._seq <= self.eigenerkennung):
             return 0.6
         if self.geist_statisch_bei is not None and abs(d - self.geist_statisch_bei) < 1e-6 \
                 and self._modus == "static":

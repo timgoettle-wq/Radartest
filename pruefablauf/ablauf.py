@@ -25,7 +25,7 @@ ARTEN = {REFERENZ: "Referenzmessung", PRUEFUNG: "Prüfung"}
 SCHRITTE = (
     ("temperatur", "Temperatur RadEsT"),
     ("precheck", "Precheck mit Referenz vergleichen"),
-    ("eigenerkennung", "Eigenerkennung bei 10 m"),
+    ("eigenerkennung", "Eigenerkennung bei 10 m (Ausrichten)"),
     ("leiter", "Leiter bei 10 m"),
     ("pruefpegel", "Prüfpegel"),
     ("statisch", "Statische Zielsimulation"),
@@ -85,6 +85,7 @@ class Pruefablauf:
             "temperatur": [],             # [{schritt, temperatur_c, eirp_dbm, zeit}]
             "precheck": [],               # je Versuch die Abweichungen
             "eigenerkennung": None,
+            "ausrichtung": None,          # live während des Ausrichtens
             "leiter": [],
             "kennwerte": {},
             "statisch": [],
@@ -126,6 +127,10 @@ class Pruefablauf:
         with self._lock:
             if self._zustand["warten_auf"] != art:
                 raise RuntimeError("Der Ablauf wartet gerade nicht darauf")
+            if art == "ausrichtung":
+                # die Messung läuft weiter und endet beim nächsten Punkt
+                self._antwort_event.set()
+                return
             if art == "sichtpruefung" and wert not in ENTSCHEIDUNGEN:
                 raise ValueError("Unbekannte Entscheidung")
             self._antwort = wert
@@ -215,6 +220,13 @@ class Pruefablauf:
     # INTERN: MESSEN
     # ==================================================
 
+    def _ausrichten_text(self, text):
+        with self._lock:
+            self._zustand["aktuell"] = text
+            for schritt in self._zustand["schritte"]:
+                if schritt["id"] == "eigenerkennung":
+                    schritt["text"] = text
+
     def _live(self, label, soll_m):
         self._setze(live={"label": label, "soll_m": soll_m, "punkte": []})
 
@@ -233,10 +245,12 @@ class Pruefablauf:
                 werte, art=self.art, schritt=schritt, label=label
             )})
 
-    def _statisch(self, schritt, label, distanz_m, rcs_aus_grenzen, dauer_s, **plan):
+    def _statisch(self, schritt, label, distanz_m, rcs_aus_grenzen, dauer_s,
+                  fertig=None, **plan):
         """Statisches Ziel. rcs_aus_grenzen(grenzen) liefert das gewünschte
         RCS. Ergebnis: dict mit Punkten und Einstellung oder None, wenn das
-        RCS außerhalb der RadEsT-Grenzen liegt."""
+        RCS außerhalb der RadEsT-Grenzen liegt. Mit fertig(punkte, t) läuft
+        die Messung, bis fertig True liefert (dauer_s None = unbegrenzt)."""
         self._pruefe_abbruch()
         c = self.controller
         grenzen = c.prepare_static_measurement(distanz_m)["rcs_limits"]
@@ -256,7 +270,7 @@ class Pruefablauf:
             while True:
                 self._pruefe_abbruch()
                 t = time.monotonic() - begonnen
-                if t >= dauer_s:
+                if dauer_s is not None and t >= dauer_s:
                     break
                 m = c.get_latest_measurement()
                 if m is not None and m.get("sequence") != letzte:
@@ -264,6 +278,8 @@ class Pruefablauf:
                     ist = _fahrzeugdistanz(m)
                     punkte.append((t, ist))
                     self._live_punkt(t, distanz_m, ist)
+                    if fertig is not None and fertig(punkte, t):
+                        break
                 if not c.is_measurement_running():
                     break
                 time.sleep(0.05)
@@ -421,32 +437,68 @@ class Pruefablauf:
         if pruefung:
             self._precheck_vergleichen()
 
-        # ---------- Eigenerkennung bei 10 m ----------
-        self._schritt("eigenerkennung", "laeuft")
+        # ---------- Eigenerkennung bei 10 m: Ausrichten ----------
+        # Läuft, bis der Prüfer bestätigt, dass das Fahrzeug die 10 m stabil
+        # meldet. So kann er den RadEsT während der Messung ausrichten. Die
+        # Bewertung der letzten STUFENDAUER_S ist nur eine Anzeige.
+        self._schritt("eigenerkennung", "laeuft", "RadEsT ausrichten, dann bestätigen")
+        with self._lock:
+            self._antwort = None
+            self._antwort_event.clear()
+            self._zustand["warten_auf"] = "ausrichtung"
         d = regeln.PRUEFDISTANZ_M
         a_e = regeln.EIGENERKENNUNG_ATTSET
+        fenster_s = regeln.STUFENDAUER_S
+        ergebnis = {}
+
+        def ausgerichtet(punkte, t):
+            ist = punkte[-1][1]
+            gemeldet = "kein Objekt" if ist is None else f"{_fmt(ist, 1)} m"
+            fenster = [
+                (regeln.IGNORIERTE_ANFANGSZEIT_S, w) for tp, w in punkte
+                if tp > t - fenster_s and tp >= regeln.IGNORIERTE_ANFANGSZEIT_S
+            ]
+            erg = aw.werte_statisch(fenster, d, self.ersatzwert_m)
+            ergebnis.clear()
+            ergebnis.update(erg)
+            if t < regeln.IGNORIERTE_ANFANGSZEIT_S + fenster_s:
+                einschaetzung = "noch zu kurz für eine Bewertung"
+            elif erg["eigenerkennung"]:
+                einschaetzung = "sieht den RadEsT selbst (unter 1 m)"
+            elif erg["geist"]:
+                einschaetzung = "Geisterziel"
+            elif erg["korrekt"]:
+                einschaetzung = f"letzte {fenster_s:g} s korrekt"
+            else:
+                einschaetzung = f"letzte {fenster_s:g} s nicht korrekt"
+            bewertbar = t >= regeln.IGNORIERTE_ANFANGSZEIT_S + fenster_s
+            self._setze(ausrichtung={
+                "gemeldet_m": ist,
+                "korrekt": bool(bewertbar and erg["korrekt"] and not erg["geist"]
+                                and not erg["eigenerkennung"]),
+            })
+            self._ausrichten_text(f"Fahrzeug meldet {gemeldet} (Soll {d:g} m), {einschaetzung}")
+            return self._antwort_event.is_set()
+
         messung = self._statisch(
-            "eigenerkennung", f"Eigenerkennung {d:g} m, attSet {a_e:g}", d,
+            "eigenerkennung", f"Eigenerkennung {d:g} m, attSet {a_e:g} (Ausrichten)", d,
             lambda g: aw.rcs_fuer_attset(g["rcs_max_dbsm"], a_e),
-            regeln.STUFENDAUER_S, attset=a_e,
+            None, fertig=ausgerichtet, attset=a_e,
         )
+        with self._lock:
+            self._zustand["warten_auf"] = None
+            self._zustand["ausrichtung"] = None
+        self._pruefe_abbruch()
         if messung is None:
             raise RuntimeError("attSet 4 bei 10 m liegt außerhalb der RadEsT-Grenzen")
-        erg = aw.werte_statisch(messung["punkte"], d, self.ersatzwert_m)
-        self._setze(eigenerkennung=_ohne_punkte(messung, erg))
-        if erg["eigenerkennung"]:
-            self._ungueltig(
-                "eigenerkennung",
-                f"Fahrzeug meldet unter 1 m ({erg['n_eigenerkennung']} Punkte): "
-                "es sieht den RadEsT selbst. Aufbau neu ausrichten.",
-            )
-        if erg["korrekt"]:
-            self._schritt("eigenerkennung", "ok",
-                          f"10 m erkannt (Median {_fmt(erg['median_m'])} m)")
-        else:
-            text = "10 m bei attSet 4 nicht korrekt gemeldet (nur Hinweis)"
-            self._befund("hinweis", "eigenerkennung", text)
-            self._schritt("eigenerkennung", "hinweis", text)
+        dauer = messung["punkte"][-1][0] if messung["punkte"] else 0.0
+        self._setze(eigenerkennung=dict(_ohne_punkte(messung, ergebnis), dauer_s=round(dauer, 1)),
+                    aktuell="")
+        self._schritt(
+            "eigenerkennung", "ok",
+            f"vom Prüfer bestätigt nach {_fmt(dauer, 0)} s "
+            f"(Median letzte {fenster_s:g} s: {_fmt(ergebnis.get('median_m'))} m)",
+        )
 
         # ---------- 3 Leiter ----------
         self._schritt("leiter", "laeuft")
